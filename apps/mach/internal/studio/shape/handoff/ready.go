@@ -2,6 +2,7 @@ package handoff
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -30,6 +31,7 @@ type Ready struct {
 	Mocks        []rules.Mock
 	MockFiles    map[string][]byte // the pictures, by file name, for the ready folder
 	Small        *rules.Small
+	Adopted      []string // 0.53.0: the dependencies that shipped before Product Studio, left out of what it waits for
 }
 
 // Plan is a mark-ready run decided before the first write: every read made, the revision chosen, the ledger
@@ -98,7 +100,8 @@ func ownIssue(l *Ledger, sliceID string, s *Snapshot, specSHA, whySHA string) (*
 	var others []int
 	for i := range candidates {
 		n := candidates[i].Number
-		if (own == nil || n != own.Number) && !slices.Contains(e.Shipped, n) && (e.Number == nil || n != *e.Number) {
+		withdrawn := candidates[i].Marker.Stage == rules.StageProposed && candidates[i].State == "closed" // holds no number (0.53.0)
+		if (own == nil || n != own.Number) && !slices.Contains(e.Shipped, n) && (e.Number == nil || n != *e.Number) && !withdrawn {
 			others = append(others, n)
 		}
 	}
@@ -114,6 +117,7 @@ func (h *Handoff) Prepare(ctx context.Context, l *Ledger, channel Channel, in Re
 		return nil, err
 	}
 	remember(l, s)
+	l.Seen.Login = channel.Login
 	if err := h.Save(l); err != nil {
 		return nil, err
 	}
@@ -131,8 +135,19 @@ func (h *Handoff) Prepare(ctx context.Context, l *Ledger, channel Channel, in Re
 	var revision int
 	if own != nil {
 		m := own.Marker
-		same := m.SpecSHA256 == specSHA && m.WhySHA256 == whySHA && deref(m.Jira) == in.Jira && m.MocksSHA256 == mSHA && sameSmall(m.Small, in.Small)
-		if m.Revision > e.BaseRevision && !same && (run == nil || m.Revision != run.Revision) {
+		// 0.53.0: a slice shared before it is ready keeps its issue; marking it ready makes that issue the ready slice.
+		proposal := m.Stage == rules.StageProposed
+		sameText := m.SpecSHA256 == specSHA && m.WhySHA256 == whySHA && deref(m.Jira) == in.Jira && m.MocksSHA256 == mSHA && sameSmall(m.Small, in.Small)
+		same := sameText && !proposal
+		newer := m.Revision > e.BaseRevision
+		if proposal {
+			// Someone else's refinement is one changed on GitHub since this workspace last wrote or took it.
+			newer = e.Base == nil || GitHubSig(m, own.BodySHA256) != e.Base.GitHub
+			if who := othersAssigned(own.Assignees, channel.Login); who != "" {
+				h.Warnings = append(h.Warnings, fmt.Sprintf("%s is assigned to %s on GitHub. You asked to mark it ready, so it is marked ready as yours.", in.SliceID, who))
+			}
+		}
+		if newer && !sameText && (run == nil || m.Revision != run.Revision || proposal) {
 			// Never blocked: the product manager asked to mark their text ready, so theirs replaces the newer version.
 			// That version is kept whole first, and GitHub keeps it in the issue's edit history too.
 			if err := h.keepNewerSlice(ctx, l, channel.Repository, in.SliceID, own); err != nil {
@@ -150,9 +165,12 @@ func (h *Handoff) Prepare(ctx context.Context, l *Ledger, channel Channel, in Re
 			}
 			follows, own = ptr(own.Number), nil
 		}
-		if own != nil && same {
+		switch {
+		case own != nil && proposal:
+			revision = max(e.BaseRevision+1, m.Revision)
+		case own != nil && same:
 			revision = m.Revision
-		} else {
+		default:
 			revision = max(e.BaseRevision, m.Revision) + 1
 		}
 		if own != nil && !same && own.HasLabel("mach:building") {
@@ -183,6 +201,9 @@ func (h *Handoff) Prepare(ctx context.Context, l *Ledger, channel Channel, in Re
 	}
 	var depends []int
 	for _, dep := range in.Dependencies {
+		if slices.Contains(in.Adopted, dep) || shippedBeforeStudio(s, dep) {
+			continue // 0.53.0: shipped before Product Studio; there is nothing for the builders to wait for
+		}
 		n := publishedNumber(l, s, dep)
 		if n == 0 {
 			return nil, refusal.Newf("mark-ready", "%s depends on %s, which is not ready yet.", in.SliceID, dep).Then("Mark " + dep + " ready first.")
@@ -248,7 +269,7 @@ func publishedNumber(l *Ledger, s *Snapshot, sliceID string) int {
 	}
 	n := 0
 	for _, item := range s.Slices {
-		if item.Marker.SliceID == sliceID && item.Number > n {
+		if item.Marker.SliceID == sliceID && item.Number > n && item.Marker.Stage != rules.StageProposed { // a proposal is not ready
 			n = item.Number
 		}
 	}
@@ -284,6 +305,10 @@ func (h *Handoff) keepNewerSlice(ctx context.Context, l *Ledger, repository, sli
 	h.Replaced = append(h.Replaced, ReplacedRow{What: sliceID, Issue: own.Number, Revision: m.Revision, By: product.Keep(by), At: product.Keep(at), Kept: where})
 	h.pending = fmt.Sprintf("%s saved version %d of %s on GitHub%s. Yours is now version {revision} and replaces it. Theirs is kept in the "+
 		"edit history of #%d on GitHub and at %s", who, m.Revision, sliceID, when(at), own.Number, where)
+	if m.Stage == rules.StageProposed {
+		h.pending = fmt.Sprintf("Someone else changed the shared draft of %s on GitHub since you last saw it. Yours is now version {revision} and "+
+			"replaces it. Theirs is kept in the edit history of #%d on GitHub and at %s", sliceID, own.Number, where)
+	}
 	return nil
 }
 
@@ -331,17 +356,7 @@ func (p *Plan) Run(ctx context.Context) (*Saved, error) {
 	}
 
 	if step("project") {
-		number := p.project
-		if number == 0 && l.Project != nil {
-			number = l.Project.Number
-		}
-		var f *tracker.Failure
-		var err error
-		if number == 0 {
-			f, err = h.writeProject(ctx, l, repository, 0, in.Project, h.kept(l, ""), false)
-		} else {
-			f, err = h.syncProject(ctx, l, repository, number, in.Project, s)
-		}
+		f, err := h.putProject(ctx, l, repository, p.project, in.Project, s)
 		if err != nil {
 			return nil, err
 		}
@@ -356,84 +371,24 @@ func (p *Plan) Run(ctx context.Context) (*Saved, error) {
 	if epicNumber == 0 && l.Epics[epic.EpicID] != nil {
 		epicNumber = l.Epics[epic.EpicID].Number
 	}
-	title := rules.IssueTitle(epic.Title)
 	if step("epic") {
-		item := productItem(s.Epics, epicNumber)
-		epicBody := func(text Epic) string {
-			b, _ := rules.EpicIssueBodyWith(epic.EpicID, text.AcceptanceCriteria, text.For, text.Demo, nil, false)
-			return b
+		number := 0
+		if e.Number != nil {
+			number = *e.Number
 		}
-		if epicNumber == 0 {
-			n, f := h.ensure(ctx, repository, 0, title, epicBody(epic), []string{"mach:epic"}, "mach:epic")
-			if f != nil {
-				return nil, stop(f)
-			}
-			epicNumber = n
-			l.Epics[epic.EpicID] = &EpicLink{Number: n, TextSHA256: ptr(EpicSHA(title, epic.AcceptanceCriteria, epic.For, epic.Demo))}
+		n, f, err := h.putEpic(ctx, l, repository, epic, epicNumber, s, in.SliceID, number)
+		var taken *NumberTaken
+		if errors.As(err, &taken) && taken.Lost {
+			e.Run = nil
 			_ = h.Save(l)
-			// M20: look again. Another product manager may have made this epic's issue at the same moment.
-			earlier, f := h.earlierOpen(ctx, repository, "mach:epic", func(p ProductItem, _ SliceItem) bool { return p.Kind == "epic" && p.ID == epic.EpicID }, n)
-			if f != nil {
-				return nil, stop(f)
-			}
-			if earlier != nil {
-				if f := h.standDown(ctx, repository, n, "epic", epic.EpicID, earlier.Number); f != nil {
-					return nil, stop(f)
-				}
-				if earlier.Title != title {
-					delete(l.Epics, epic.EpicID)
-					e.Run = nil
-					if l.Seen.EpicLost == nil {
-						l.Seen.EpicLost = map[string]*Lost{}
-					}
-					l.Seen.EpicLost[epic.EpicID] = &Lost{Issue: n, Holder: earlier.Number, At: h.utcNow()}
-					_ = h.Save(l)
-					return nil, &NumberTaken{Refusal: refusal.New("renumber-epic", epicLostWords(epic.EpicID, n, earlier.Number)).
-						Then("Mark the slice ready again: MACH gives the epic the next free number."),
-						Kind: "epic", ID: epic.EpicID, Holder: earlier.Number, Closed: n, Lost: true}
-				}
-				epicNumber, item = earlier.Number, earlier // the same epic, made twice at once: the one GitHub made first is kept
-				l.Epics[epic.EpicID] = &EpicLink{Number: epicNumber}
-				_ = h.Save(l)
-			}
 		}
-		chosen, write := epic, true
-		if item != nil {
-			var err error
-			if chosen, write, err = h.syncEpic(l, epic, epicNumber, item); err != nil {
-				return nil, err
-			}
+		if err != nil {
+			return nil, err
 		}
-		if write {
-			if _, f := h.ensure(ctx, repository, epicNumber, title, epicBody(chosen), []string{"mach:epic"}, "mach:epic"); f != nil {
-				return nil, stop(f)
-			}
-			if l.Epics[epic.EpicID] == nil {
-				l.Epics[epic.EpicID] = &EpicLink{Number: epicNumber}
-			}
-			l.Epics[epic.EpicID].TextSHA256 = ptr(EpicSHA(title, chosen.AcceptanceCriteria, chosen.For, chosen.Demo))
-			delete(l.Seen.TextChanged, epic.EpicID)
+		if f != nil {
+			return nil, stop(f)
 		}
-		if l.Form == nil {
-			_, f := h.GitHub.SubIssues(ctx, repository, epicNumber)
-			if f != nil && !tracker.SubIssuesUnavailable(f) {
-				return nil, stop(f)
-			}
-			form := "sub_issues"
-			if f != nil {
-				form = "task_list"
-			}
-			l.Form, l.FormDecidedAt = &form, h.utcNow()
-		}
-		if *l.Form == "task_list" {
-			number := 0
-			if e.Number != nil {
-				number = *e.Number
-			}
-			if _, f := h.ensure(ctx, repository, epicNumber, title, h.epicBody(l, chosen, epicNumber, s, in.SliceID, number), []string{"mach:epic"}, "mach:epic"); f != nil {
-				return nil, stop(f)
-			}
-		}
+		epicNumber = n
 		finished("epic")
 	}
 	if l.Epics[epic.EpicID] == nil {
@@ -514,6 +469,12 @@ func (p *Plan) Run(ctx context.Context) (*Saved, error) {
 		if f != nil {
 			return nil, stop(f)
 		}
+		if current.HasLabel(rules.ProposedLabel) {
+			// 0.53.0: no longer a proposal. Taken off first, so the issue never carries both.
+			if f := h.GitHub.RemoveLabels(ctx, repository, number, []string{rules.ProposedLabel}); f != nil {
+				return nil, stop(f)
+			}
+		}
 		if !current.HasLabel(tracker.Ready) {
 			if f := h.GitHub.AddLabels(ctx, repository, number, []string{tracker.Ready}); f != nil {
 				return nil, stop(f)
@@ -527,7 +488,7 @@ func (p *Plan) Run(ctx context.Context) (*Saved, error) {
 		e.Saved, e.Revision, e.BaseRevision = ptr("github"), ptr(run.Revision), run.Revision
 		e.SpecSHA256, e.WhySHA256, e.Jira, e.ApprovedBy, e.ReadyAt = ptr(run.SpecSHA256), ptr(run.WhySHA256), product.Keep(run.Jira), ptr(run.Login), &readyAt
 	})
-	e.Run, e.NotApproved = nil, nil // approved now, for exactly this text
+	e.Run, e.NotApproved, e.Shared = nil, nil, nil // approved now, for exactly this text; no longer a proposal
 	if run.MocksSHA256 != "" || e.MocksSHA256 != nil {
 		e.MocksSHA256 = nilIfEmpty(run.MocksSHA256) // M14 C: kept only once a slice has had mocks
 	}
@@ -557,6 +518,106 @@ func (p *Plan) Run(ctx context.Context) (*Saved, error) {
 	}
 	return &Saved{Issue: number, URL: IssueURL(repository, number), Revision: run.Revision, Follows: run.Follows, EpicIssue: epicNumber,
 		ProjectIssue: l.Project.Number}, nil
+}
+
+// putProject makes the project's issue, or brings it into step without writing over anyone: marking a slice ready
+// and sharing (0.53.0) both take this one step. found is the issue the snapshot found, 0 for none.
+func (h *Handoff) putProject(ctx context.Context, l *Ledger, repository string, found int, project Project, s *Snapshot) (*tracker.Failure, error) {
+	number := found
+	if number == 0 && l.Project != nil {
+		number = l.Project.Number
+	}
+	if number == 0 {
+		return h.writeProject(ctx, l, repository, 0, project, h.kept(l, ""), false)
+	}
+	return h.syncProject(ctx, l, repository, number, project, s)
+}
+
+// putEpic makes the epic's issue, or brings its text into step without writing over anyone, decides once how epics
+// list their slices on this repository, and (where that is a task list) lists sliceID's issue number among them. It
+// is the one way an epic reaches GitHub: marking a slice ready and sharing (0.53.0) both take it. epicNumber is the
+// issue found for it, 0 for none. An epic issue made at the same moment as someone else's for a different epic with
+// the same ID is closed, and the answer is a *NumberTaken with Lost.
+func (h *Handoff) putEpic(ctx context.Context, l *Ledger, repository string, epic Epic, epicNumber int, s *Snapshot, sliceID string, sliceNumber int) (int, *tracker.Failure, error) {
+	if epicNumber == 0 && l.Epics[epic.EpicID] != nil {
+		epicNumber = l.Epics[epic.EpicID].Number
+	}
+	title := rules.IssueTitle(epic.Title)
+	item := productItem(s.Epics, epicNumber)
+	epicBody := func(text Epic) string {
+		b, _ := rules.EpicIssueBodyWith(epic.EpicID, text.AcceptanceCriteria, text.For, text.Demo, nil, false)
+		return b
+	}
+	if epicNumber == 0 {
+		n, f := h.ensure(ctx, repository, 0, title, epicBody(epic), []string{"mach:epic"}, "mach:epic")
+		if f != nil {
+			return 0, f, nil
+		}
+		epicNumber = n
+		l.Epics[epic.EpicID] = &EpicLink{Number: n, TextSHA256: ptr(EpicSHA(title, epic.AcceptanceCriteria, epic.For, epic.Demo))}
+		_ = h.Save(l)
+		// M20: look again. Another product manager may have made this epic's issue at the same moment.
+		earlier, f := h.earlierOpen(ctx, repository, "mach:epic", func(p ProductItem, _ SliceItem) bool { return p.Kind == "epic" && p.ID == epic.EpicID }, n)
+		if f != nil {
+			return 0, f, nil
+		}
+		if earlier != nil {
+			if f := h.standDown(ctx, repository, n, "epic", epic.EpicID, earlier.Number); f != nil {
+				return 0, f, nil
+			}
+			if earlier.Title != title {
+				delete(l.Epics, epic.EpicID)
+				if l.Seen.EpicLost == nil {
+					l.Seen.EpicLost = map[string]*Lost{}
+				}
+				l.Seen.EpicLost[epic.EpicID] = &Lost{Issue: n, Holder: earlier.Number, At: h.utcNow()}
+				_ = h.Save(l)
+				return 0, nil, &NumberTaken{Refusal: refusal.New("renumber-epic", epicLostWords(epic.EpicID, n, earlier.Number)).
+					Then("Mark the slice ready again: MACH gives the epic the next free number."),
+					Kind: "epic", ID: epic.EpicID, Holder: earlier.Number, Closed: n, Lost: true}
+			}
+			epicNumber, item = earlier.Number, earlier // the same epic, made twice at once: the one GitHub made first is kept
+			l.Epics[epic.EpicID] = &EpicLink{Number: epicNumber}
+			_ = h.Save(l)
+		}
+	}
+	chosen, write := epic, true
+	if item != nil {
+		var err error
+		if chosen, write, err = h.syncEpic(l, epic, epicNumber, item); err != nil {
+			return 0, nil, err
+		}
+	}
+	if write {
+		if _, f := h.ensure(ctx, repository, epicNumber, title, epicBody(chosen), []string{"mach:epic"}, "mach:epic"); f != nil {
+			return 0, f, nil
+		}
+		if l.Epics[epic.EpicID] == nil {
+			l.Epics[epic.EpicID] = &EpicLink{Number: epicNumber}
+		}
+		l.Epics[epic.EpicID].TextSHA256 = ptr(EpicSHA(title, chosen.AcceptanceCriteria, chosen.For, chosen.Demo))
+		delete(l.Seen.TextChanged, epic.EpicID)
+	}
+	if l.Form == nil {
+		_, f := h.GitHub.SubIssues(ctx, repository, epicNumber)
+		if f != nil && !tracker.SubIssuesUnavailable(f) {
+			return 0, f, nil
+		}
+		form := "sub_issues"
+		if f != nil {
+			form = "task_list"
+		}
+		l.Form, l.FormDecidedAt = &form, h.utcNow()
+	}
+	if *l.Form == "task_list" {
+		if _, f := h.ensure(ctx, repository, epicNumber, title, h.epicBody(l, chosen, epicNumber, s, sliceID, sliceNumber), []string{"mach:epic"}, "mach:epic"); f != nil {
+			return 0, f, nil
+		}
+	}
+	if l.Epics[epic.EpicID] == nil {
+		l.Epics[epic.EpicID] = &EpicLink{Number: epicNumber}
+	}
+	return epicNumber, nil, nil
 }
 
 func sameApproval(a, b rules.Approval) bool {
@@ -642,16 +703,12 @@ func (h *Handoff) link(ctx context.Context, l *Ledger, repository string, epic E
 		}
 		ids = append(ids, *e.ID)
 	}
-	return h.order(ctx, l, repository, epicNumber, sliceID, *e.ID, ids)
+	return h.order(ctx, l, repository, epic.EpicID, epicNumber, sliceID, *e.ID, ids)
 }
 
 // order places the slice in the product manager's order (slice move), else by slice ID: just after the nearest
 // earlier slice this workspace knows, or just before the first later one; others keep their place.
-func (h *Handoff) order(ctx context.Context, l *Ledger, repository string, epicNumber int, sliceID string, child int64, children []int64) *tracker.Failure {
-	epicID := ""
-	if run := l.Slices[sliceID].Run; run != nil {
-		epicID = run.EpicID
-	}
+func (h *Handoff) order(ctx context.Context, l *Ledger, repository, epicID string, epicNumber int, sliceID string, child int64, children []int64) *tracker.Failure {
 	rank := l.Rank(epicID)
 	known := map[int64]string{}
 	for id, e := range l.Slices {
@@ -827,4 +884,20 @@ func DeliverMocks(draft, sliceID string, files map[string][]byte) (folder string
 		}
 	}
 	return target, nil
+}
+
+// shippedBeforeStudio reports a slice GitHub holds only as shipped before Product Studio (stage=adopted): the
+// builders' intake has no record of its issue, so a slice that named it would wait for it forever.
+func shippedBeforeStudio(s *Snapshot, sliceID string) bool {
+	adopted := false
+	for _, item := range s.Slices {
+		if item.Marker.SliceID != sliceID {
+			continue
+		}
+		if item.Marker.Stage != rules.StageAdopted {
+			return false
+		}
+		adopted = true
+	}
+	return adopted
 }

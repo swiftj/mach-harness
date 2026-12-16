@@ -27,7 +27,8 @@ type Action struct {
 
 // NextActionKinds is the vocabulary of next_actions[].kind; a client maps each to its own button or screen.
 var NextActionKinds = []string{"join_project", "define_project", "choose_version", "reopen_changed", "import_waiting", "read_slice", "mocks_waiting",
-	"add_epic", "reconcile", "renumber_slice", "renumber_epic", "answer_question", "continue_interview", "mark_ready", "finish_ready", "start_slice"}
+	"add_epic", "reconcile", "renumber_slice", "renumber_epic", "answer_question", "continue_interview", "mark_ready", "finish_ready", "start_slice",
+	"share_plan"}
 
 const mocksCome = "They come at the first refresh after this computer has the main branch with them (after a pull or fetch)."
 
@@ -148,7 +149,7 @@ func nextActions(hasProject bool, epics []*product.Epic, rows []sliceRow, change
 		case row.status == product.ReadyForApproval:
 			a.add(false, "mark_ready", sid, "Mark "+sid+" ready", row.title+" is ready for your approval. Marking it ready hands it to the builders.",
 				fmt.Sprintf("%s is ready for your approval: mark it ready for the builders (slice ready %s).", sid, sid))
-		case row.status == product.Approved && (gh.Unfinished || gh.Saved == nil):
+		case row.status == product.Approved && (gh.Unfinished || gh.Saved == nil) && deref(gh.Progress) != "shipped":
 			a.add(true, "finish_ready", sid, "Finish marking "+sid+" ready", row.title+" is approved, but saving it did not finish.",
 				fmt.Sprintf("%s is approved, but saving it did not finish: mark it ready again to finish (slice ready %s).", sid, sid))
 		case row.status == product.Approved && gh.ChangedOnGitHub:
@@ -300,6 +301,7 @@ func cmdStatus(e *env) (any, error) {
 		}
 		gh := view.Slices[s.SliceID]
 		row["github"] = gh
+		row["shared"], row["assigned_to"] = gh.Shared, gh.AssignedTo // 0.53.0
 		row["scope_notes"] = e.sliceScopeNotes(s, view.Ledger.Slices[s.SliceID])
 		row["move_warning"] = nil
 		if w := MoveWarning(s.SliceID, s.EpicID, gh.Progress); w != "" {
@@ -325,6 +327,11 @@ func cmdStatus(e *env) (any, error) {
 	}
 	list := nextActions(project != nil, epics, plain, view.Changed, view.EpicMoments, view.Joinable && project == nil)
 	list = append(append([]Action{}, parts.First...), list...)
+	notShared := e.notShared(epics, slices, view)
+	if notShared.Note != nil && view.Connected {
+		list = append(list, Action{Kind: "share_plan", Title: "Share your plan with your team", Reason: *notShared.Note, Related: append(append([]string{},
+			notShared.Epics...), notShared.Slices...), Sentence: *notShared.Note})
+	}
 	withdrawn := []Answer{}
 	var names []string
 	for id := range session.Withdrawn {
@@ -370,13 +377,18 @@ func cmdStatus(e *env) (any, error) {
 			row["tracking"] = Answer{"jira": ep.Tracking.Jira}
 		}
 		row["for"], row["demo"], row["scope_notes"] = nilIfEmpty(ep.For), nilIfEmpty(ep.Demo), EpicScopeNotes(ep, e.app)
+		row["shared"], row["assigned"] = issue != nil, assignedCounts(ep.EpicID, slices, view) // 0.53.0
 		epicRows = append(epicRows, row)
 	}
 	suggested := []string{}
 	for _, a := range list {
 		suggested = append(suggested, a.Sentence)
 	}
-	out := Answer{"project": projectOut, "approvals_withdrawn": withdrawn, "epics": orEmpty(epicRows), "slices": orEmpty(rows),
+	var mine Answer
+	if e.o != nil && e.o.Mine {
+		rows, _, mine = e.onlyMine(rows, view)
+	}
+	out := Answer{"project": projectOut, "approvals_withdrawn": withdrawn, "epics": orEmpty(epicRows), "slices": orEmpty(rows), "not_shared": notShared,
 		"saved": e.savedState(view, parts.NotSaved), "order": view.Order, "same_id_twice": orEmptyList(view.Ledger.Seen.Clashes),
 		"project_on_github": view.OnGitHub,
 		"github": Answer{"repository": view.Ledger.Repository, "form": view.Ledger.Form, "last_read": nilIfEmpty(view.Ledger.Seen.RefreshedAt),
@@ -389,6 +401,9 @@ func cmdStatus(e *env) (any, error) {
 		"suggested_next": suggested, "next_actions": list}
 	if structural != nil {
 		out["structurally_valid"], out["structural_errors"] = structural.Valid, structural.Errors
+	}
+	if mine != nil {
+		out["mine"] = mine
 	}
 	if len(current) > 0 || view.Principles.Saved {
 		out["principles"] = e.principlesStatus(current, view.Principles, stale)
@@ -474,4 +489,95 @@ func (e *env) savedState(view *GitHubView, more []NotSaved) Answer {
 		note = fmt.Sprintf("%d things are not saved yet.", n)
 	}
 	return Answer{"everything_saved": len(waiting) == 0, "note": note, "not_saved": waiting, "github_check": view.Check}
+}
+
+// NotShared is what is only on this computer (0.53.0): the open epics with no issue on GitHub and the slices not yet
+// marked ready that have none, and one sentence saying what to do; note is null when everything is shared.
+type NotShared struct {
+	Epics  []string `json:"epics"`
+	Slices []string `json:"slices"`
+	Note   *string  `json:"note"`
+}
+
+func (e *env) notShared(epics []*product.Epic, all []*product.Slice, view *GitHubView) NotShared {
+	out := NotShared{Epics: []string{}, Slices: []string{}}
+	open := map[string]bool{}
+	for _, ep := range epics {
+		if ep.Status != product.EpicOpen {
+			continue
+		}
+		open[ep.EpicID] = true
+		if _, ok := view.EpicIssues[ep.EpicID]; !ok {
+			out.Epics = append(out.Epics, ep.EpicID)
+		}
+	}
+	for _, s := range all {
+		shipped := s.Adopted != nil && s.Adopted.Shipped && s.Status == product.Approved
+		if !open[s.EpicID] || (!s.Editable() && !shipped) || view.Slices[s.SliceID].Issue != nil {
+			continue
+		}
+		out.Slices = append(out.Slices, s.SliceID)
+	}
+	var parts []string
+	if n := len(out.Epics); n > 0 {
+		parts = append(parts, countOf(n, "epic", "epics"))
+	}
+	if n := len(out.Slices); n > 0 {
+		parts = append(parts, countOf(n, "slice", "slices"))
+	}
+	if len(parts) == 0 {
+		return out
+	}
+	verb, them := "are", "them"
+	if len(out.Epics)+len(out.Slices) == 1 {
+		verb, them = "is", "it"
+	}
+	note := fmt.Sprintf("%s %s only on this computer. Share %s so the team can see and refine %s", strings.Join(parts, " and "), verb, them, them) +
+		e.say(": share.", ".")
+	out.Note = &note
+	return out
+}
+
+func countOf(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
+}
+
+// assignedCounts is how many of an epic's slices are assigned to each person (0.53.0).
+func assignedCounts(epicID string, all []*product.Slice, view *GitHubView) map[string]int {
+	out := map[string]int{}
+	for _, s := range all {
+		if s.EpicID == epicID {
+			if who := view.Slices[s.SliceID].AssignedTo; who != nil {
+				out[*who]++
+			}
+		}
+	}
+	return out
+}
+
+// onlyMine is status --mine: the slices assigned to the GitHub account this workspace writes as. The account is the
+// one it last wrote as, else the one signed in now.
+func (e *env) onlyMine(rows []Answer, view *GitHubView) ([]Answer, string, Answer) {
+	who := view.Ledger.Seen.Login
+	if who == "" {
+		who, _ = e.gitHub().SignedIn(e.c)
+	}
+	if who == "" {
+		return []Answer{}, "", Answer{"login": nil, "note": "MACH cannot tell which GitHub account is yours on this computer, so it cannot list your slices. " +
+			e.say("Sign in to GitHub with gh auth login, then ask again.", "Sign in to GitHub with the GitHub tool on this computer, then ask again.")}
+	}
+	var kept []Answer
+	for _, row := range rows {
+		if to, ok := row["assigned_to"].(*string); ok && to != nil && *to == who {
+			kept = append(kept, row)
+		}
+	}
+	note := fmt.Sprintf("%s assigned to you (%s).", capitalize(countOf(len(kept), "slice is", "slices are")), who)
+	if len(kept) == 0 {
+		note = fmt.Sprintf("No slice is assigned to you (%s).", who)
+	}
+	return orEmpty(kept), who, Answer{"login": who, "note": note}
 }

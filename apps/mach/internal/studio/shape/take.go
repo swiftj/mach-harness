@@ -77,7 +77,8 @@ func (s *Studio) TakeSlice(ctx context.Context, target string, opening []string,
 	}
 	var warned []string
 	approved := check.Problem == ""
-	if oursOnly && !approved && !writtenByStudio(read, sliceID) {
+	proposal := check.Problem == "proposed" // 0.53.0: shared before it is ready; it opens as a draft, never as approved
+	if oursOnly && !approved && !proposal && !writtenByStudio(read, sliceID) {
 		return nil, refusal.Newf("not-a-studio-slice", "#%d holds the marker of %s, but no approval Product Studio wrote for %s, so it is not a slice MACH brings in. It was left out.",
 			number, sliceID, sliceID) // joining only (oursOnly): its words are the row's reason, which says what was done
 	}
@@ -92,7 +93,12 @@ func (s *Studio) TakeSlice(ctx context.Context, target string, opening []string,
 		return nil, refusal.Newf("no-slice-in-issue", "MACH cannot find a why and a specification in #%d, so there is no slice in it to open. Nothing was changed.", number).
 			Then(fmt.Sprintf("To work on what it asks for, start a slice of your own%s and use the issue as its starting point.", newWord))
 	}
-	if !approved {
+	if proposal {
+		if who := s.assignedElsewhere(ctx, read.Assignees); who != "" {
+			warned = append(warned, fmt.Sprintf("#%d is assigned to %s on GitHub. You can refine it too; what you share next replaces what is there, "+
+				"and their version stays in the issue's history.", number, who))
+		}
+	} else if !approved {
 		lead := fmt.Sprintf("#%d has no approval for the version it holds.", number)
 		if check.Problem == "edited" {
 			lead = fmt.Sprintf("#%d's text was changed on GitHub after it was approved.", number)
@@ -299,6 +305,9 @@ func (s *Studio) TakeSlice(ctx context.Context, target string, opening []string,
 			if readyLike {
 				saved = "github"
 			}
+			if proposal {
+				saved = "" // never marked ready: nothing was taken back
+			}
 			written := &handoff.Written{Spec: rules.SHA256Hex(specText), Why: rules.SHA256Hex(whyText)}
 			if withMocks {
 				written.Mocks = ptr(rules.MocksSHA256(mocks))
@@ -334,7 +343,7 @@ func (s *Studio) TakeSlice(ctx context.Context, target string, opening []string,
 	if err != nil {
 		return nil, err
 	}
-	if !asApproved {
+	if !asApproved && !(proposal && specText == "" && whyText == "") {
 		// The check decides ready_for_approval or interviewing, as slice check records it.
 		if _, err := w.RecordCheck(hereID); err != nil {
 			return nil, err
@@ -354,6 +363,9 @@ func (s *Studio) TakeSlice(ctx context.Context, target string, opening []string,
 			"saves a new version of the same issue.", sliceID, number, revision, check.ApprovedBy)
 	case copyAs != "":
 		note = fmt.Sprintf("%s is a new draft with the text of #%d. Change it as you need, and mark it ready when it is done.", copyAs, number)
+	case proposal:
+		note = fmt.Sprintf("%s is now in your workspace exactly as #%d holds it: a draft shared before it is ready. Refine it here; sharing it again "+
+			"updates #%d, and marking it ready approves it for the builders.", sliceID, number, number)
 	default:
 		tail := "It is not marked ready on GitHub, so you can change it now and mark it ready when it is done."
 		if read.HasLabel("mach:ready") || read.HasLabel("mach:building") || read.HasLabel("mach:question") {
@@ -362,7 +374,7 @@ func (s *Studio) TakeSlice(ctx context.Context, target string, opening []string,
 		note = fmt.Sprintf("%s is now in your workspace exactly as #%d holds it (version %d). %s", sliceID, number, revision, tail)
 	}
 	var stateLabel *string
-	for _, name := range []string{"mach:question", "mach:shipped", "mach:building", "mach:ready"} {
+	for _, name := range []string{"mach:question", "mach:shipped", "mach:building", "mach:ready", "mach:proposed"} {
 		if read.HasLabel(name) {
 			stateLabel = ptr(name)
 			break
@@ -437,11 +449,15 @@ func heldText(r *handoff.TakeReading) (spec, why, who *string) {
 		return nil, nil, who
 	}
 	rest := body[start+len(rules.WhyHeading):]
-	at := strings.Index(rest, rules.SpecHeading)
+	heading := rules.SpecHeading
+	if r.Check.Marker != nil && r.Check.Marker.Stage == rules.StageProposed {
+		heading = rules.ProposalSpecHeading // 0.53.0: a shared draft changed by hand on GitHub
+	}
+	at := strings.Index(rest, heading)
 	if at < 0 {
 		return nil, nil, who
 	}
-	w, sp := rest[:at], rest[at+len(rules.SpecHeading):]
+	w, sp := rest[:at], rest[at+len(heading):]
 	if !strings.HasSuffix(sp, "\n") {
 		sp += "\n"
 	}
@@ -569,6 +585,7 @@ func (s *Studio) Refresh(ctx context.Context) (Answer, error) {
 		return nil, err
 	}
 	moves := s.FinishEpicMoves(ctx) // 0.52.0: moves waiting for GitHub first, so the read below already holds them
+	h.FinishAssignments(ctx)        // 0.53.0: assignments that waited for GitHub
 	out, err := s.RefreshFound(ctx, ReadGitHub(ctx, h, s.utcNow()))
 	if err == nil && moves != nil {
 		out["epic_moves"] = moves
@@ -689,4 +706,20 @@ func principlesUnpublished(l *handoff.Ledger, items []rules.Principle) bool {
 		return true
 	}
 	return record.Run.Ptr() != nil || deref(record.SHA256) != rules.PrinciplesSHA256(items)
+}
+
+// assignedElsewhere names who an issue is assigned to on GitHub when that is not the account signed in here; "" when
+// nobody else is. A warning only: another person having the work never stops anything.
+func (s *Studio) assignedElsewhere(ctx context.Context, assignees []string) string {
+	if len(assignees) == 0 {
+		return ""
+	}
+	me, _ := s.GitHub.SignedIn(ctx)
+	var others []string
+	for _, a := range assignees {
+		if a != me {
+			others = append(others, a)
+		}
+	}
+	return andList(others)
 }

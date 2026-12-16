@@ -1,0 +1,20 @@
+{
+  "exit_code": 0,
+  "data": {
+    "factory_authorized": false,
+    "made": 0,
+    "needs_confirm": true,
+    "note": "Earlier specs reserve 1 ID that no slice has yet: SLICE-009 (Inviting many teammates at once, reserved by SLICE-001-invite-teammate.md). Confirm to make a placeholder slice for each.",
+    "placeholders": [
+      {
+        "id": "SLICE-009",
+        "feature": "Inviting many teammates at once",
+        "reserved_by": "SLICE-001-invite-teammate.md",
+        "epic_id": "EPIC-001",
+        "made": false
+      }
+    ]
+  },
+  "refused": null,
+  "hint": null
+}

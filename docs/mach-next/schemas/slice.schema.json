@@ -17,6 +17,19 @@
     "open_questions": {"type": "array", "items": {"type": "string", "minLength": 1}},
     "spec_path": {"type": ["string", "null"]},
     "spec_sha256": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"},
+    "adopted": {
+      "description": "Optional (0.53.0): a slice written before Product Studio, brought in from its spec in the repository. Shipped when its spec is on the integration branch: approved, read only, never built again.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["at", "commit", "from", "path", "shipped"],
+      "properties": {
+        "at": {"type": "string"},
+        "commit": {"type": ["string", "null"], "pattern": "^[0-9a-f]{40,64}$"},
+        "from": {"enum": ["integration_branch", "project_folder"]},
+        "path": {"type": "string", "pattern": "^specs/slices/SLICE-[0-9]{3,}-[a-z0-9]+(?:-[a-z0-9]+)*\\.md$"},
+        "shipped": {"type": "boolean"}
+      }
+    },
     "tracking": {
       "description": "Optional (M13 E): the Jira issue this belongs to. An identifier only; MACH never calls Jira.",
       "type": "object",

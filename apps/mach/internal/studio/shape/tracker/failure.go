@@ -55,7 +55,7 @@ var failureKinds = []struct {
 	{"auth", []string{"authentication failed", "invalid username or password", "bad credentials", "http 401", "401 unauthorized",
 		"could not read username", "could not read password", "terminal prompts disabled", "gh auth login",
 		"not logged in", "authentication required", "token is expired", "token has expired", "permission denied (publickey)"}},
-	{"rate_limit", []string{"rate limit", "http 429", "429 too many requests"}},
+	{"rate_limit", []string{"rate limit", "http 429", "429 too many requests", "submitted too quickly", "abuse detection", "retry-after"}},
 	{"unavailable", []string{"http 500", "http 502", "http 503", "http 504", "bad gateway", "service unavailable", "gateway timeout"}},
 	{"blocked", []string{"operation not permitted", "proxyconnect", "proxy authentication required", "http 407"}},
 	{"rule", []string{"[remote rejected]", "gh006", "gh013", "protected branch", "hook declined", "push declined", "rule violation",

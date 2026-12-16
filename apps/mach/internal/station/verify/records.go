@@ -287,11 +287,14 @@ type RecipeSaved struct {
 
 // CannotDrive is the verifier's word that the app cannot be driven here, with what it tried and what MACH saw.
 type CannotDrive struct {
-	Why    string     `json:"why"`
-	At     string     `json:"at"`
-	Checks []string   `json:"checks"`
-	Tried  []string   `json:"tried"`
-	Seen   Seen       `json:"seen"`
+	Why    string   `json:"why"`
+	At     string   `json:"at"`
+	Checks []string `json:"checks"`
+	Tried  []string `json:"tried"`
+	Seen   Seen     `json:"seen"`
+	// SignIn is MACH's own sentence, never the verifier's (0.53.0): the project had not said how to sign in for
+	// verification (verify.sign_in) when signing in is what the verifier's words, or every check left open, name.
+	SignIn string     `json:"sign_in,omitzero"`
 	Rest   store.Rest `json:"-"`
 }
 

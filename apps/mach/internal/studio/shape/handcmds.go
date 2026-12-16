@@ -186,6 +186,9 @@ func (s *Studio) markReadyOnce(ctx context.Context, id string) (Answer, error) {
 				"note": v.Widened.Reason + " It was not marked ready: it is a full slice now, and the interview carries on in full, with every " +
 					"answer kept. Mark it ready again once the interview is done."}, nil
 		}
+	case shippedBefore(sl):
+		return nil, refusal.Newf(brief.CodeReopenSlice, "%s has already shipped, from before Product Studio, exactly as it is.", id).
+			Then(s.say(fmt.Sprintf("To change it, reopen it first (slice reopen %s).", id), "To change it, reopen it first."))
 	case sl.Status == product.Approved:
 		spec, _ := m.SpecOf(id)
 		if text, ok := readFile(spec); !ok || sl.SpecSHA256 == nil || sha(text) != *sl.SpecSHA256 {
@@ -224,6 +227,11 @@ func (s *Studio) markReadyOnce(ctx context.Context, id string) (Answer, error) {
 	small := brief.SmallRecord(sl)
 	in := handoff.Ready{SliceID: id, Title: firstNonEmpty(sl.Title, id), Epic: handoffEpic(epic), Project: handoffProject(project), Dependencies: sl.Dependencies,
 		Why: why, Spec: spec, Jira: deref(jira), Mocks: mocks, MockFiles: files, Small: small}
+	for _, dep := range sl.Dependencies {
+		if d, err := s.slice(dep); err == nil && shippedBefore(d) {
+			in.Adopted = append(in.Adopted, dep) // 0.53.0: shipped before Product Studio; nothing to wait for
+		}
+	}
 	h, err := s.Handoff()
 	if err != nil {
 		return nil, err
@@ -244,7 +252,7 @@ func (s *Studio) markReadyOnce(ctx context.Context, id string) (Answer, error) {
 			}
 			var waiting []string
 			for _, dep := range in.Dependencies {
-				if e := l.Slices[dep]; !h.FolderPublished(l, dep) && (e == nil || deref(e.Saved) != "github") {
+				if e := l.Slices[dep]; !h.FolderPublished(l, dep) && (e == nil || deref(e.Saved) != "github") && !slices.Contains(in.Adopted, dep) {
 					waiting = append(waiting, dep)
 				}
 			}

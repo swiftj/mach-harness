@@ -146,12 +146,15 @@ func (e *env) github() (*GitHubView, error) {
 	local := handoff.Local{}
 	all := e.m.Slices()
 	for _, s := range all {
-		local[s.SliceID] = handoff.LocalSlice{EpicID: s.EpicID, Title: s.Title, Status: s.Status}
+		local[s.SliceID] = handoff.LocalSlice{EpicID: s.EpicID, Title: s.Title, Status: s.Status, Shipped: s.Adopted != nil && s.Adopted.Shipped && s.Status == product.Approved}
 	}
 	for _, s := range all {
 		work := local[s.SliceID]
 		row := SliceGitHub{SliceView: l.SliceView(s.SliceID, &work)}
 		row.ChangedHere, row.Undecided = e.hereVsBase(l, s)
+		if sh := l.Slices[s.SliceID]; row.Shared != nil && row.Shared.Issue != nil && sh != nil && sh.Shared != nil {
+			row.Shared.UnsharedChanges = e.unsharedChanges(s, sh.Shared)
+		}
 		view.Slices[s.SliceID] = row
 	}
 	epics := e.m.Epics()
@@ -436,4 +439,25 @@ func sortedKeys[V any](m map[string]V) []string {
 	}
 	slices.Sort(keys)
 	return keys
+}
+
+// unsharedChanges reports whether a shared slice holds changes here that were never shared: its title, why or spec
+// differ from what was last written to its issue or taken from it (0.53.0).
+func (e *env) unsharedChanges(s *product.Slice, shared *handoff.Shared) bool {
+	spec, why, _, ok := e.localDigests(s)
+	if !ok {
+		return true
+	}
+	empty := rules.SHA256Hex("")
+	if spec == "" {
+		spec = empty
+	}
+	if why == "" {
+		why = empty
+	}
+	title := s.Title
+	if title == "" {
+		title = s.SliceID
+	}
+	return spec != shared.SpecSHA256 || why != shared.WhySHA256 || rules.IssueTitle(title) != shared.Title
 }

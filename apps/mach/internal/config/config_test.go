@@ -135,3 +135,11 @@ func TestLargeChangeLinesHasADefault(t *testing.T) {
 		t.Error("the default settings do not hold the default")
 	}
 }
+
+// The security scan is on unless a project turns it off (0.38.1's tests/test_security_scan.py::DocsTest; kept here
+// since 0.53.0, when config began to read the scan package).
+func TestTheScanIsOnUnlessTurnedOff(t *testing.T) {
+	if !Default().Security.Scan.Enabled {
+		t.Error("a project that says nothing has the scan on")
+	}
+}

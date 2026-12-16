@@ -24,8 +24,10 @@ func TestAllowlistIsExactlyTheContract(t *testing.T) {
 		"principle.add", "principle.list", "principle.publish", "principle.retire", "principle.set",
 		"project.close-issue", "project.export", "project.import", "project.import.abandon", "project.imports", "project.imports.ready", "project.init", "project.join", "project.set",
 		"reconcile", "reconcile.needs", "reconcile.principles", "refresh", "request.link", "request.list", "request.met", "request.pick", "request.show",
-		"slice.check", "slice.link", "slice.mock.add", "slice.mock.list", "slice.mock.remove", "slice.move", "slice.new", "slice.pause", "slice.ready",
-		"slice.renumber", "slice.reopen", "slice.resume", "slice.set", "slice.show", "slice.take", "slice.widen", "status", "validate", "verdict.record", "where",
+		"share", "share.preview",
+		"slice.adopt", "slice.assign", "slice.check", "slice.link", "slice.mock.add", "slice.mock.list", "slice.mock.remove", "slice.move", "slice.new", "slice.pause",
+		"slice.placeholder", "slice.ready", "slice.renumber", "slice.reopen", "slice.resume", "slice.set", "slice.show", "slice.take", "slice.unassign", "slice.widen",
+		"status", "unshare", "validate", "verdict.record", "where",
 	}
 	if got := engine.Names(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("allowlist\n got %v\nwant %v", got, want)
@@ -186,7 +188,7 @@ func argv(t *testing.T, name, body string) ([]string, error) {
 }
 
 // studioCommands are the first words of the engine's own commands the host may run.
-var studioCommands = map[string]bool{"where": true, "status": true, "validate": true, "refresh": true, "project": true, "epic": true, "slice": true,
+var studioCommands = map[string]bool{"share": true, "unshare": true, "where": true, "status": true, "validate": true, "refresh": true, "project": true, "epic": true, "slice": true,
 	"reconcile": true, "request": true, "principle": true, "policy": true, "jira": true, "prd": true,
 	"idea": true, "brief": true, "case": true, "verdict": true, "lookback": true, "need": true, "design": true}
 
@@ -198,6 +200,7 @@ func TestEveryOperationsArgumentVector(t *testing.T) {
 	}{
 		{"where", ``, []string{"where"}},
 		{"status", `{}`, []string{"status"}},
+		{"status", `{"mine":false}`, []string{"status"}},
 		{"validate", `{}`, []string{"validate"}},
 		{"refresh", `{}`, []string{"refresh"}},
 		{"project.init", `{"id":"team-space","name":"Team Space","vision":"Teams work.","outcome":["One","Two"]}`,
@@ -340,6 +343,7 @@ func TestEveryOperationsArgumentVector(t *testing.T) {
 	cases = append(cases, needsArgvCases...)
 	cases = append(cases, smallArgvCases...)
 	cases = append(cases, moveArgvCases...)
+	cases = append(cases, shareArgvCases...)
 	covered := map[string]bool{}
 	for _, c := range cases {
 		got, err := argv(t, c.op, c.body)

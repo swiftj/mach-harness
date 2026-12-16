@@ -51,7 +51,7 @@ var shapes = map[string][]string{
 
 // Fields an artifact may carry or leave out.
 var optional = map[string][]string{
-	"slice": {"origin", "source", "tracking", "mocks", "serves", "kind", "small", "widened"},
+	"slice": {"origin", "source", "tracking", "mocks", "serves", "kind", "small", "widened", "adopted"},
 	"epic":  {"tracking", "serves", "for", "demo"},
 }
 

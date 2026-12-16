@@ -42,6 +42,23 @@ type SliceView struct {
 	NotApproved     *NotApproved `json:"not_approved"`
 	Times           TimesView    `json:"times"`
 	Progress        *string      `json:"progress"`
+	Shared          *SharedView  `json:"shared"`      // 0.53.0: on GitHub before it is ready; null when it is not (or is marked ready)
+	AssignedTo      *string      `json:"assigned_to"` // 0.53.0: the GitHub login it is assigned to; null for nobody
+	Assignment      *Assigned    `json:"assignment"`  // 0.53.0: the assignment made here, and whether GitHub has it; null for none
+}
+
+// SharedView is a slice shared before it is ready (0.53.0): its issue, when this workspace last wrote or took it, the
+// digest of what was written, and whether the workspace has changes of its own not yet shared (status fills that in).
+type SharedView struct {
+	Issue           *int        `json:"issue"` // null once it was taken off GitHub
+	URL             *string     `json:"url"`
+	At              string      `json:"at"`
+	ByYou           bool        `json:"by_you"`
+	Stage           string      `json:"stage"`
+	Digest          string      `json:"digest"`
+	Revision        int         `json:"revision"`
+	UnsharedChanges bool        `json:"unshared_changes"`
+	Withdrawn       *Withdrawal `json:"withdrawn"`
 }
 
 // TimesView is when the builders reached each point, as a slice's view shows it: every key, null until reached
@@ -86,7 +103,7 @@ func (l *Ledger) SliceView(sliceID string, work *LocalSlice) SliceView {
 	for i, row := range l.Seen.Slices[sliceID] {
 		if e.Number != nil && row.Issue == *e.Number {
 			current = &l.Seen.Slices[sliceID][i]
-		} else if !slices.Contains(e.Shipped, row.Issue) {
+		} else if !slices.Contains(e.Shipped, row.Issue) && !withdrawnDraft(row) {
 			others = append(others, row.Issue)
 		}
 	}
@@ -113,12 +130,19 @@ func (l *Ledger) SliceView(sliceID string, work *LocalSlice) SliceView {
 	v.ApprovedByYou = e.ReadyAt != nil && (e.TakenAt == nil || *e.ReadyAt >= *e.TakenAt)
 	if current != nil {
 		v.StateLabel = current.StateLabel
-		v.ChangedOnGitHub = current.MatchesApproval != nil && !*current.MatchesApproval
+		// Changed after its approval: a ready slice only. A shared draft has no approval; one that differs from what
+		// this workspace shared or took is newer_elsewhere instead (0.53.0).
+		v.ChangedOnGitHub = current.Stage == "" && current.MatchesApproval != nil && !*current.MatchesApproval
 		runRevision := 0
 		if e.Run != nil {
 			runRevision = e.Run.Revision
 		}
 		v.NewerElsewhere = current.Revision > e.BaseRevision && current.Revision != runRevision
+		if current.Stage == "proposed" {
+			// 0.53.0: a shared draft keeps its revision while it is refined; changed on GitHub since this workspace
+			// last wrote or took it is what is newer there.
+			v.NewerElsewhere = e.Base != nil && current.Sig != "" && current.Sig != e.Base.GitHub
+		}
 		if deref(current.StateLabel) == "mach:question" {
 			v.Question = current.Question
 			if current.Question != nil {
@@ -138,6 +162,25 @@ func (l *Ledger) SliceView(sliceID string, work *LocalSlice) SliceView {
 		v.NotApproved = &na
 	}
 	v.Progress = progress(work, current, saved, unfinished)
+	if sh := e.Shared; sh != nil {
+		v.Shared = &SharedView{At: sh.At, ByYou: sh.By != nil, Stage: sh.Stage, Digest: sh.Digest, Revision: sh.Revision, Withdrawn: sh.Withdrawn}
+		if e.Number != nil {
+			v.Shared.Issue, v.Shared.URL = ptr(*e.Number), v.URL
+		}
+	}
+	if a := e.Assigned; a != nil {
+		copied := *a
+		v.Assignment, v.AssignedTo = &copied, ptr(a.To)
+	} else if current != nil && len(current.Assignees) > 0 {
+		v.AssignedTo = ptr(current.Assignees[0]) // assigned on GitHub, by someone else
+	}
+	if a := e.Assigned; a != nil && a.OnGitHub && current != nil && l.Seen.RefreshedAt > a.At && !slices.Contains(current.Assignees, a.To) {
+		// Changed on GitHub since: GitHub's is who has it now.
+		v.AssignedTo = nil
+		if len(current.Assignees) > 0 {
+			v.AssignedTo = ptr(current.Assignees[0])
+		}
+	}
 	return v
 }
 
@@ -150,6 +193,9 @@ func progress(work *LocalSlice, current *SeenSlice, saved string, unfinished boo
 			return ptr(work.Status)
 		}
 		return nil
+	}
+	if work.Shipped && (current == nil || saved != "github") {
+		return ptr("shipped") // 0.53.0: shipped before Product Studio; never handed over here
 	}
 	if unfinished || (saved != "github" && saved != "folder") {
 		return ptr("approved")
@@ -321,3 +367,7 @@ func (l *Ledger) EpicSameMoment(epicID string) *Moment {
 	}
 	return l.moment(lost)
 }
+
+// withdrawnDraft reports a shared draft taken off GitHub (0.53.0): a closed proposal holds no number, so it never
+// counts as another slice holding this one's.
+func withdrawnDraft(row SeenSlice) bool { return row.Stage == "proposed" && row.State == "closed" }

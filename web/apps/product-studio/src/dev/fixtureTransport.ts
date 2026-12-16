@@ -22,6 +22,8 @@
  * M21 F (moving the whole project): see moveTransport.ts; ?move=empty#/move and others.
  * 0.52.0 (an epic's scope, moving a slice to another epic, splitting an epic): see scopeTransport.ts;
  * ?fixture=status.epic-scope shows them.
+ * 0.53.0 (the plan shared with the team before anything is ready): see shareTransport.ts; ?fixture=status.shared-plan
+ * shows it.
  *
  * Every answer is a real engine run from web/fixtures. The only adjustment: the slice.ready and
  * slice.reopen fixtures are for SLICE-001, so their slice ID is set to the slice the screen asked about.
@@ -36,6 +38,7 @@ import { startRoute } from "./startTransport";
 import { teamRoute } from "./teamTransport";
 import { moveRoute } from "./moveTransport";
 import { scopeRoute } from "./scopeTransport";
+import { shareRoute } from "./shareTransport";
 
 const files = import.meta.glob<EngineRun<unknown>>("../../../../fixtures/*.json", { import: "default" });
 
@@ -199,6 +202,8 @@ export const fixtureTransport: Transport = async ({ path, method, body }) => {
   if (start) return start;
   const scope = scopeRoute(path, args);
   if (scope) return scope;
+  const shared = await shareRoute(path, args);
+  if (shared) return shared;
   const small = smallRoute(path, args);
   if (small) return small;
   const slice = await sliceRoute(path, method, args);

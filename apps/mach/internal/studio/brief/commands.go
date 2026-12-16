@@ -86,7 +86,7 @@ type Options struct {
 	Outcomes, Criteria, DependsOn            cli.List
 	dependsSet, outcomesSet, criteriaSet     bool
 	Anyway, NoJira, Small, Ready, Binding    bool
-	Policy, WithoutMocks                     bool
+	Policy, WithoutMocks, Mine               bool
 	Section, Conflict                        number
 }
 
@@ -182,7 +182,8 @@ func Commands(n Needs) []*cli.Command {
 	c := n.command
 	return []*cli.Command{
 		c(verb{name: "where", summary: "the workspace and the files the interview needs", run: cmdWhere}),
-		c(verb{name: "status", summary: "every artifact with its state, and what to do next", run: cmdStatus}),
+		c(verb{name: "status", summary: "every artifact with its state, and what to do next", flags: []flagSpec{
+			boolFlag("mine", "list only the slices assigned to you on GitHub", func(o *Options) *bool { return &o.Mine })}, run: cmdStatus}),
 		c(verb{name: "validate", summary: "the structural check of the whole workspace", flags: []flagSpec{
 			boolFlag("policy", "also show the Factory's local policy (disabled unless set)", func(o *Options) *bool { return &o.Policy })}, run: cmdValidate}),
 		group("project", "the project's name, vision and outcomes",

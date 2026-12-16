@@ -184,41 +184,44 @@ type Situation struct {
 	Causes         []explain.Cause `json:"causes"`
 	CausesNotShown int             `json:"causes_not_shown"`
 
-	Claim            *ClaimFact            `json:"claim,omitzero"`
-	Note             string                `json:"note,omitzero"`
-	ApprovalReasons  []string              `json:"approval_reasons,omitzero"`
-	Size             *SizeFact             `json:"size,omitzero"` // the change awaiting approval (item.go)
-	PullRequest      *string               `json:"pull_request,omitzero"`
-	ReviewBy         []string              `json:"review_by,omitzero"` // who asked for changes on the pull request
-	MergeRetry       *MergeRetryFact       `json:"merge_retry,omitzero"`
-	Concerns         []explain.Concern     `json:"concerns,omitzero"`
-	Question         *string               `json:"question,omitzero"`
-	AskedAt          *string               `json:"asked_at,omitzero"`
-	Issue            *Issue                `json:"issue,omitzero"`
-	Sent             *SentFact             `json:"sent,omitzero"`
-	Gate             *GateFact             `json:"gate,omitzero"`
-	SuiteTime        *SuiteTime            `json:"suite_time,omitzero"`
-	Stopped          *Stopped              `json:"stopped,omitzero"`
-	Unproven         []string              `json:"unproven,omitzero"`
-	CannotDrive      *string               `json:"cannot_drive,omitzero"`
-	CannotDriveTried []string              `json:"cannot_drive_tried,omitzero"`
-	CannotDriveSeen  string                `json:"cannot_drive_seen,omitzero"`
-	Vetoing          []string              `json:"vetoing,omitzero"`
-	Conflict         *ConflictFact         `json:"conflict,omitzero"`
-	Expired          []string              `json:"expired,omitzero"`
-	Interrupted      *InterruptedFact      `json:"interrupted,omitzero"`
-	Parking          *explain.ParkingFacts `json:"parking,omitzero"`
-	Parked           *HeldFact             `json:"parked,omitzero"`
-	Dependencies     []DependencyWait      `json:"dependencies,omitzero"`
-	ADR              *ADRFact              `json:"adr,omitzero"`
-	Proposed         []ProposedADR         `json:"proposed,omitzero"`
-	ADRProblems      []string              `json:"adr_problems,omitzero"`
-	MissingTopics    []Topic               `json:"missing_topics,omitzero"`
-	Time             *timing.Facts         `json:"time,omitzero"`
-	Amendments       []AmendmentFact       `json:"amendments,omitzero"`
-	AmendmentOpen    *OpenDecision         `json:"amendment_open,omitzero"`
-	PlanSize         *PlanSizeFact         `json:"plan_size,omitzero"` // a plan past the project's size for one review
-	Split            []SplitFact           `json:"split,omitzero"`     // MACH's proposed parts: a suggestion, never applied by itself
+	Claim            *ClaimFact        `json:"claim,omitzero"`
+	Note             string            `json:"note,omitzero"`
+	ApprovalReasons  []string          `json:"approval_reasons,omitzero"`
+	Size             *SizeFact         `json:"size,omitzero"` // the change awaiting approval (item.go)
+	PullRequest      *string           `json:"pull_request,omitzero"`
+	ReviewBy         []string          `json:"review_by,omitzero"` // who asked for changes on the pull request
+	MergeRetry       *MergeRetryFact   `json:"merge_retry,omitzero"`
+	Concerns         []explain.Concern `json:"concerns,omitzero"`
+	Question         *string           `json:"question,omitzero"`
+	AskedAt          *string           `json:"asked_at,omitzero"`
+	Issue            *Issue            `json:"issue,omitzero"`
+	Sent             *SentFact         `json:"sent,omitzero"`
+	Gate             *GateFact         `json:"gate,omitzero"`
+	SuiteTime        *SuiteTime        `json:"suite_time,omitzero"`
+	Stopped          *Stopped          `json:"stopped,omitzero"`
+	Unproven         []string          `json:"unproven,omitzero"`
+	CannotDrive      *string           `json:"cannot_drive,omitzero"`
+	CannotDriveTried []string          `json:"cannot_drive_tried,omitzero"`
+	CannotDriveSeen  string            `json:"cannot_drive_seen,omitzero"`
+	// CannotDriveSignIn is MACH's own words (0.53.0) when nobody could sign in and the project has not said how
+	// (verify.sign_in): the setting to add, with an example. Never the verifier's text.
+	CannotDriveSignIn string                `json:"cannot_drive_sign_in,omitzero"`
+	Vetoing           []string              `json:"vetoing,omitzero"`
+	Conflict          *ConflictFact         `json:"conflict,omitzero"`
+	Expired           []string              `json:"expired,omitzero"`
+	Interrupted       *InterruptedFact      `json:"interrupted,omitzero"`
+	Parking           *explain.ParkingFacts `json:"parking,omitzero"`
+	Parked            *HeldFact             `json:"parked,omitzero"`
+	Dependencies      []DependencyWait      `json:"dependencies,omitzero"`
+	ADR               *ADRFact              `json:"adr,omitzero"`
+	Proposed          []ProposedADR         `json:"proposed,omitzero"`
+	ADRProblems       []string              `json:"adr_problems,omitzero"`
+	MissingTopics     []Topic               `json:"missing_topics,omitzero"`
+	Time              *timing.Facts         `json:"time,omitzero"`
+	Amendments        []AmendmentFact       `json:"amendments,omitzero"`
+	AmendmentOpen     *OpenDecision         `json:"amendment_open,omitzero"`
+	PlanSize          *PlanSizeFact         `json:"plan_size,omitzero"` // a plan past the project's size for one review
+	Split             []SplitFact           `json:"split,omitzero"`     // MACH's proposed parts: a suggestion, never applied by itself
 }
 
 // MergeRetryFact is a merge stopped for tests outside the ticket.
@@ -781,4 +784,14 @@ func carriesOnByItself(t *work.Ticket, gate loose.Obj) bool {
 		}
 	}
 	return false
+}
+
+// signInUnset reports whether the project has still not said how to sign in for verification (verify.sign_in not set,
+// or not usable as written): once it has, the stop's sentence asking for it is not said again.
+func (l *lister) signInUnset() bool {
+	if l.cfg == nil {
+		return true
+	}
+	s := l.cfg.Verify.SignIn
+	return s == nil || len(s.Problems()) > 0
 }

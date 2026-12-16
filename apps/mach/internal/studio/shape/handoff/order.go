@@ -11,9 +11,10 @@ import (
 
 // LocalSlice is what the hand-off needs of a slice draft in the workspace.
 type LocalSlice struct {
-	EpicID string
-	Title  string
-	Status string
+	EpicID  string
+	Title   string
+	Status  string
+	Shipped bool // 0.53.0: written before Product Studio and shipped (adopted)
 }
 
 // Local is the workspace's slice drafts by ID.

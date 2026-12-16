@@ -95,3 +95,48 @@ func TestSubIssuesUnavailable(t *testing.T) {
 		t.Fatal("wrong")
 	}
 }
+
+// TestWritesArePacedAndALimitIsWaitedOut: two writes stand at least the gap apart; a write GitHub's secondary rate
+// limit refused is tried again after the wait GitHub named, else after the fixed waits; any other failure is said at
+// once.
+func TestWritesArePacedAndALimitIsWaitedOut(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)
+	var slept []time.Duration
+	g := &GH{Gap: time.Second, Now: func() time.Time { return now }, Sleep: func(d time.Duration) { slept = append(slept, d); now = now.Add(d) }}
+	ok := func() (*Failure, string) { return nil, "" }
+	g.paced(ok)
+	now = now.Add(300 * time.Millisecond)
+	g.paced(ok)
+	if len(slept) != 1 || slept[0] != 700*time.Millisecond {
+		t.Fatalf("paced: %v", slept)
+	}
+	slept, tries := nil, 0
+	f := g.paced(func() (*Failure, string) {
+		tries++
+		if tries == 1 {
+			return &Failure{Kind: "rate_limit"}, "You have exceeded a secondary rate limit. Retry-After: 7"
+		}
+		return nil, ""
+	})
+	if f != nil || tries != 2 || !containsDuration(slept, 7*time.Second) {
+		t.Fatalf("waited out: %v %v %d", f, slept, tries)
+	}
+	tries = 0
+	f = g.paced(func() (*Failure, string) { tries++; return &Failure{Kind: "rule"}, "" })
+	if f == nil || tries != 1 {
+		t.Fatalf("another failure was tried again: %d", tries)
+	}
+	if Classify(1, "", "GraphQL: was submitted too quickly (createIssue)").Kind != "rate_limit" {
+		t.Fatal("GitHub's secondary limit on creating issues is not a rate limit")
+	}
+}
+
+func containsDuration(list []time.Duration, d time.Duration) bool {
+	for _, x := range list {
+		if x == d {
+			return true
+		}
+	}
+	return false
+}

@@ -1,0 +1,9 @@
+{
+  "exit_code": 1,
+  "data": null,
+  "refused": "Sharing stopped part way; what reached GitHub stays there. GitHub could not be reached. The GitHub tool (gh) said: \"error connecting to api.github.com\". Still only on this computer: SLICE-001, SLICE-002. Share again to finish; nothing is made twice.",
+  "hint": {
+    "kind": "share_stopped",
+    "target": null
+  }
+}

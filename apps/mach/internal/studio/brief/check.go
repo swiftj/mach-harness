@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"mach/internal/policies"
@@ -73,6 +74,11 @@ func (e *env) principlesForCheck() ([]slice.Principle, error) {
 // cell.specs_sharing_ids with handoff.handed_over).
 func (e *env) others(spec string) map[string]string {
 	twins := handoff.LoadLedger(e.m.Home).HandedOver()
+	for _, s := range e.m.Slices() {
+		if s.Adopted != nil { // 0.53.0: brought in from the repository, so its spec there is the same slice
+			twins = append(twins, s.SliceID)
+		}
+	}
 	draft := e.m.SpecsDir()
 	inDraft := work.SamePath(filepath.Dir(spec), draft)
 	folders := []string{filepath.Join(e.m.Project, "specs", "slices"), draft}
@@ -124,6 +130,7 @@ func (e *env) analyze(spec string, ready bool) ([]slice.Finding, *slice.Model, s
 	name := filepath.Base(spec)
 	o := slice.Options{Others: e.others(spec), Ready: ready, Principles: principles, Shipped: e.shipped().Rules,
 		Policies: policies.ForValidator(e.policyListing())}
+	o.Held, o.NextFree = e.heldOnGitHub() // 0.53.0: a reservation clashing with a slice on GitHub is said at once
 	if m := product.SpecNameRE.FindStringSubmatch(name); m != nil && filepath.Dir(spec) == e.m.SpecsDir() {
 		if s, err := e.m.ReadSlice(m[1]); err == nil {
 			o.Dependencies = append([]string{}, s.Dependencies...)
@@ -455,4 +462,24 @@ func (e *env) shippedChecked(sliceID string) (string, bool) {
 		return "", true
 	}
 	return *c.Commit, true
+}
+
+// heldOnGitHub are the slice IDs GitHub's issues held at the last refresh, each with the title its newest issue
+// holds, and the next free slice ID past every number taken here or there. Read from the ledger only.
+func (e *env) heldOnGitHub() (map[string]string, string) {
+	l := handoff.LoadLedger(e.m.Home)
+	held := map[string]string{}
+	for id, rows := range l.Seen.Slices {
+		newest := 0
+		for _, row := range rows {
+			if row.Issue > newest && row.Title != "" {
+				newest, held[id] = row.Issue, row.Title
+			}
+		}
+	}
+	n, _ := strconv.Atoi(strings.TrimPrefix(e.m.NextSliceID(), "SLICE-"))
+	for _, taken := range l.TakenIDs() {
+		n = max(n, taken+1)
+	}
+	return held, fmt.Sprintf("SLICE-%03d", n)
 }

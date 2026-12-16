@@ -10,6 +10,8 @@ export const devState = {
   reopened: new Set<string>(),
   /** How many times slice.ready was asked, for ?ready=refused-once. */
   readyAsked: 0,
+  /** How many times share was asked, for ?share=stopped (0.53.0). */
+  shareAsked: 0,
   /** What a Shape act answered in this page's life (a verdict recorded, a route found), by idea, for the board's row. */
   ideaActs: new Map<string, { stage?: string; verdict?: unknown; route?: string }>(),
 };

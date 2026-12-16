@@ -1,6 +1,40 @@
-# MACH release notes: 0.52.0
+# MACH release notes: 0.53.0
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
+
+## What changed in 0.53.0
+
+From a product manager's report: after restructuring a plan into 27 epics and 93 placeholder slices, none of it was visible to anyone else. A slice and its epic reached GitHub only when the slice was marked ready, so the plan lived on one laptop, nobody could help refine it, and a day of planning was lost on a change of machine.
+
+**A plan the whole team can see**
+
+- **Share before anything is ready.** In Product Studio, share the whole plan, one epic or one slice. The project, its epics and their slices, placeholders included, reach GitHub as drafts for the team. Nothing shared is approved, and the builders leave it alone until you mark a slice ready.
+- **Teammates get it at their next refresh**, as drafts they can open and refine. If two people change the same one, you choose between the versions, as for any slice.
+- **Marking a shared slice ready uses the same place on GitHub**, so its number and history carry through. You can take a shared draft back; it stays on your computer.
+- **Product Studio says what is only on this computer**, where you start, so a change of machine does not lose work.
+- **Sharing a large plan asks first.** More than 20 new issues are counted and shown before anything is written.
+
+**Who is refining what**
+
+- **Assign a slice** to a teammate or yourself. It shows in Product Studio and on GitHub, and "Mine" lists yours. It is never a lock: opening a slice someone else has warns you and carries on.
+
+**Numbers held for later**
+
+- **A shared placeholder holds its number.** Two specs can no longer hold the same number for different features without being told, and the next free number is offered.
+- **Make placeholders from the numbers your specs already hold**, in one step.
+
+**Slices written before Product Studio**
+
+- They can now be brought into Product Studio, moved to another epic and named in a split. One that has shipped is never built again.
+
+**For engineers**
+
+- **`/mach progress` shows what is coming**: proposed slices under each epic, with who is refining them. The Factory never builds a proposal.
+- **Tell MACH how to sign in for verification.** `verify.sign_in` in `.factory/config.json` says how a check signs in when the app is run for verification, such as a local stand-in sign-in and named test users. Checks that need a signed-in user can then be driven instead of ending "not proven". `/mach doctor` says when an app with users has no setting.
+
+**After you upgrade**
+
+- Everyone on the team should upgrade before anyone shares: an older Product Studio shows shared drafts as issues it did not write.
 
 ## What changed in 0.52.0
 

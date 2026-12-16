@@ -61,6 +61,9 @@ export function routeFor(action: NextAction): ActionRoute {
       // Another slice on GitHub holds the number: marking it ready gives it the next free number in the same act, so
       // this goes straight to that act. No step comes before it.
       return slice ? { type: "navigate", to: `/slices/${slice}`, label: "Read it and mark it ready" } : { type: "navigate", to: "/inbox", label: "Open decisions" };
+    case "share_plan":
+      // 0.53.0: the project home holds the one way to share the plan (its line and dialog); there the act opens in place.
+      return { type: "navigate", to: "/", label: "Share with your team" };
     case "renumber_epic":
       // M20: an epic's number taken at the same moment by someone else's epic: the same act, in place.
       return kind === "epic" && id ? { type: "renumber", id, label: "Give it a new number" } : { type: "navigate", to: "/vision", label: "Open the epics" };
@@ -97,6 +100,9 @@ export function routeForHint(hint: ApiErrorHint): ActionRoute {
     case "start_anyway":
       // The project home brings the project in from GitHub, and offers starting one's own when GitHub cannot be read.
       return { type: "navigate", to: "/", label: "Open the project home" };
+    case "share_stopped":
+      // 0.53.0: the share dialog offers "Share again" itself; elsewhere, the project home, where sharing starts.
+      return { type: "navigate", to: "/", label: "Share again" };
     default: {
       const route = routeFor({ kind: hint.kind, target: t, title: "", reason: null });
       if (route.type === "renumber") return { ...route, label: `Give ${route.id} a new number` };

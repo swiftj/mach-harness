@@ -29,6 +29,34 @@ type DepState struct {
 	State      string  `json:"state"`
 	From       string  `json:"from,omitzero"` // a person's amendment added it
 	Unknown    bool    `json:"unknown,omitzero"`
+	// Proposed: it is a slice product has shared and not marked ready yet (0.53.0). The slice waits for it, as for any
+	// slice not shipped; it is not unknown.
+	Proposed bool `json:"proposed,omitzero"`
+}
+
+// proposedState is a dependency's state while it is a proposal.
+const proposedState = "proposed (product has not marked it ready yet)"
+
+// proposedDep is the dependency as the ledger last saw it on GitHub when it is a proposal: its name ("#12 (SLICE-012)")
+// and slice ID ("" when its marker names none); ok false when it is not one.
+func proposedDep(led *Ledger, d Dep) (string, string, bool) {
+	if d.Issue != nil {
+		if p := led.Proposed[fmt.Sprint(*d.Issue)]; p != nil {
+			if p.SliceID != nil {
+				return fmt.Sprintf("#%d (%s)", *d.Issue, *p.SliceID), *p.SliceID, true
+			}
+			return fmt.Sprintf("#%d", *d.Issue), "", true
+		}
+		return "", "", false
+	}
+	if d.SliceID != nil {
+		for _, n := range sortedMapKeys(led.Proposed) {
+			if p := led.Proposed[n]; p.SliceID != nil && *p.SliceID == *d.SliceID {
+				return fmt.Sprintf("#%s (%s)", n, *p.SliceID), *p.SliceID, true
+			}
+		}
+	}
+	return "", "", false
 }
 
 // ParkedRow is who parked a ticket, when and why.
@@ -323,6 +351,8 @@ func Order(ready []string, entries map[string]*Entry, first []string) []string {
 	return out
 }
 
+func isProposed(led *Ledger, d Dep) bool { _, _, ok := proposedDep(led, d); return ok }
+
 func putFirst(key string, r *Row) PutFirst {
 	if r == nil {
 		return PutFirst{SliceID: key, State: "unknown", Words: fmt.Sprintf("%s is not a slice this Factory has taken in, so it was not put first. "+
@@ -419,6 +449,10 @@ func (l *Line) PlanFor(led *Ledger, record bool, first []string) (*Plan, error) 
 					state = "parked"
 				}
 				r.DependsOn = append(r.DependsOn, DepState{SliceID: ptr(n.found), Name: n.name, Integrated: done, State: state, From: n.added})
+			case !inGit.Slices[deref(n.dep.SliceID)] && !inGit.Issues[deref(n.dep.Issue)] && isProposed(led, n.dep):
+				name, sliceID, _ := proposedDep(led, n.dep)
+				r.DependsOn = append(r.DependsOn, DepState{SliceID: nilIfEmpty(sliceID), Issue: n.dep.Issue, Name: name, State: proposedState, From: n.added,
+					Proposed: true})
 			case n.added != "":
 				done := inGit.Slices[deref(n.dep.SliceID)]
 				ds := DepState{SliceID: n.dep.SliceID, Name: n.name, Integrated: true, Unknown: !done, From: n.added,
@@ -550,6 +584,9 @@ func (l *Line) PlanFor(led *Ledger, record bool, first []string) (*Plan, error) 
 				switch {
 				case d.State == "not taken in by this Factory":
 					r.Reasons = append(r.Reasons, fmt.Sprintf("It depends on %s, which this Factory has not taken in and which is not merged.", d.Name))
+				case d.Proposed:
+					r.Reasons = append(r.Reasons, fmt.Sprintf("It waits for %s, a slice product has shared as a proposal and not marked ready yet. "+
+						"Once product marks it ready in Product Studio, the next intake takes it in.%s", d.Name, came))
 				case d.State == "parked":
 					ticket := deref(entries[deref(d.SliceID)].TicketID)
 					shown := ticket

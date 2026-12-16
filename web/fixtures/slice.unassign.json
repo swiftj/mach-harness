@@ -1,0 +1,20 @@
+{
+  "exit_code": 0,
+  "data": {
+    "assigned_to": null,
+    "factory_authorized": false,
+    "issue": 5,
+    "note": "SLICE-003 was assigned to ben-pm on GitHub; it is now assigned to nobody instead. SLICE-003 is assigned to nobody now.",
+    "on_github": true,
+    "problem": null,
+    "slice_id": "SLICE-003",
+    "warned": [
+      "SLICE-003 was assigned to ben-pm on GitHub; it is now assigned to nobody instead."
+    ],
+    "was": [
+      "ben-pm"
+    ]
+  },
+  "refused": null,
+  "hint": null
+}

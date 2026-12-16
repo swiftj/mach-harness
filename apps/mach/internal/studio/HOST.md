@@ -119,6 +119,7 @@ Every place 0.38.1 gave a hint (`hint(` in `studio.py`, the `{"kind": ...}` give
 | `finish_ready` (`finish-ready`) | `handoff.py:517` `run` (saving stopped part way), `handoff.py:856` `lose_slice` (closing stopped part way) | `slice.ready` | the slice under its number at that moment | yes, unless renumbered earlier in the act | `finish-ready` (`shape/handoff/ready.go:312`, `582`) | The request's `slice_id`, with the renumber caveat. |
 | `ready_without_mocks` (`ready-without-mocks`) | `join.py:605` `before_ready` | `slice.ready` without `without_mocks` | the slice | yes | `ready-without-mocks` (`projects/forshape.go` `BeforeReady`, joined as `shape.Needs.BeforeReady`). | The request's `slice_id`. |
 | `reconcile` (`reconcile`) | `studio.py:2806` `reconcile_text` | `reconcile` with `target` (`project` or `EPIC-NNN`) and `take: theirs`, when GitHub's text is not in the form MACH writes | the target | yes | `reconcile` (`shape/handcmds.go:767`) | The request's `target`. |
+| `share_stopped` (`share-stopped`) | none (0.53.0) | `share` | `null` | no target | `share-stopped` | `null`: sharing again, as asked before, finishes it. |
 | `several_projects` | `handoff.py:2023` `several_hint`, carrying `issues: [{issue, url}]` | none | `null` | | | Nothing to carry: `several_hint` is never called in 0.38.1. Several project issues are a warning in answers (`warned`, `extra_issues`), never a refusal. The app's `shared/AppHint.tsx` branch for it cannot be reached from a refusal. |
 
 The renumber caveat: `slice ready` gives the draft (or its epic) the next free number when someone else holds it and
@@ -596,3 +597,61 @@ meant:
 - **`slice ready`'s `shared_text`** names the project text taken from GitHub even when marking ready renumbered the epic
   and tried again; 0.38.1 lost that note with the first try.
 - **`slice show`'s `spec.model`** lists every section, `invariants` included, as the shared spec reader gives it.
+
+## 12. Sharing a plan before anything is ready (0.53.0)
+
+New verbs. Each is std (section 2) and takes `--app`. All are the product manager's acts, on their word, except
+`status --mine` and `share --dry-run`, which change nothing. The host registers them as the operations `share.preview`
+(`{slice_id?, epic_id?}`, always `--dry-run`), `share` (`{slice_id?, epic_id?, confirm?}`), `unshare` (`{slice_id}`),
+`slice.assign` (`{slice_id, to}`), `slice.unassign` (`{slice_id}`), `slice.placeholder` (`{confirm?}`, always
+`--from-reserved`), `slice.adopt` (`{slice_id, epic}`) and `status` with `{mine: true}`. The first five reach GitHub;
+`slice.placeholder` and `slice.adopt` stay on this computer. The interviewer runs none of them. A `share-stopped` refusal carries the hint `{kind: "share_stopped",
+target: null}` (section 4): sharing again finishes it.
+
+| Verb | argv | Answer |
+| --- | --- | --- |
+| share | `share [S \| --epic=E] [--dry-run] [--confirm]` | Written: `{shared: true, items[], skipped[], made, changed, epics_made, slices_made, renumbered[] {from, to}, warned?[], note, factory_authorized}`. Not written (a preview, more than 20 issues to make without `--confirm`, or nothing to share): `{shared: false, dry_run, needs_confirm, made, changed, epics_made, slices_made, project_made, items[], skipped[], renumber[] {kind, id, holder}, note, factory_authorized}`. `items[]` {slice_id, epic_id, action (make, change, unchanged, renumber, after_epic), issue\|null, url\|null, stage (proposed or adopted), done}; `skipped[]` {slice_id, reason}. The note says the count plainly ("This makes 118 issues on GitHub: 25 epics and 93 slices."). Refuses `share-needs-github` (GitHub cannot be used here), `share-stopped` (part way: the message names what reached GitHub and what is still only on this computer; sharing again finishes it), `no-epic`, `no-slice`, `epic-set-aside`, `already-ready`. |
+| unshare | `unshare S` | `{unshared, issue, note, factory_authorized}`. Refuses `not-shared`, `not-a-proposal`, `github-unreachable`. |
+| slice.assign | `slice assign S --to=LOGIN` (`--to=me`: the account signed in) | `{slice_id, assigned_to\|null, issue, on_github, problem\|null, was[], warned?[], note, factory_authorized}`. A slice only on this computer is shared first, said first in the note; `slice_id` is its number after sharing (a number GitHub holds for something else moves it to the next free one). A login GitHub will not take answers `on_github: false` with `problem` saying what to do; it is kept here as intended. Refuses `not-a-login`, `no-slice`, `not-on-github` (marked ready elsewhere and never saved to GitHub), `assign-needs-github` (`--to=me` with no GitHub). |
+| slice.unassign | `slice unassign S` | as `slice.assign`, with `assigned_to: null`. Refuses `not-assigned` for a slice only on this computer. |
+| slice.placeholder | `slice placeholder --from-reserved [--confirm]` | `{placeholders[] {id, feature, reserved_by, epic_id\|null, made}, made, needs_confirm, note, factory_authorized}`. Without `--confirm` it lists only. |
+| slice.adopt | `slice adopt S --epic=E` | `{adopted, epic_id, slice (WorkOrder), from (integration_branch or project_folder), path, commit\|null, shipped, note, factory_authorized}`. Refuses `already-here`, `on-github`, `no-spec`, `no-epic`. |
+| status --mine | `status --mine` | `Status`, its `slices[]` only those assigned to the account, and `mine {login\|null, note}`. |
+
+`slice move S --to-epic=E` and `epic split E --slice=S ...` bring in a slice written before Product Studio by themselves
+(where they refused `not-here` before): `slice move` answers `from_epic: null`, `from_order: null` and `adopted {from,
+path, shipped}`; `epic split` answers `adopted[]` beside `moved[]`.
+
+`epic set E --status=deferred` takes the epic's shared drafts off GitHub and answers `unshared[]` and a `note`.
+
+### New fields
+
+- `Status`: `not_shared {epics[], slices[], note|null}` (what is only on this computer; `note` is the one sentence, for
+  example "25 epics and 93 slices are only on this computer. Share them so the team can see and refine them."). Each
+  `slices[]` row: `shared` (SharedView or null) and `assigned_to` (login or null), also inside `github`. Each `epics[]`
+  row: `shared` (bool: it has an issue) and `assigned` (login to how many of its slices are assigned to them).
+  `next_actions[].kind` gains `share_plan` (related: the epic and slice IDs only on this computer), offered when the
+  repository is on GitHub. `slices[].github.progress` is `shipped` for a slice brought in from before Product Studio.
+- `SliceGithub` (every slice view, in `status` and `refresh`'s `github.slices[]`): `shared` {issue|null, url|null, at,
+  by_you, stage, digest, revision, unshared_changes, withdrawn|null {at, issue, by_you, changed_here}}, null when the
+  slice is not on GitHub before it is ready; `assigned_to` (login or null: the assignment made here, else GitHub's
+  first assignee); `assignment` {to, at, on_github, problem|null, waiting?} or null. For a shared draft
+  `newer_elsewhere` means changed on GitHub since this workspace last wrote or took it.
+- `ProjectJoin`: `withdrawn?[] {slice_id, issue, words}` (shared drafts their author took off GitHub; the copy here
+  stays); `taken.slices[].state` gains `shared`.
+- `WorkOrder` (product/slices/SLICE-NNN.json): `adopted?` {at, commit|null, from, path, shipped}.
+
+### On GitHub
+
+A shared slice's issue is labelled `mach:slice` and `mach:proposed`, never `mach:ready`, and has no approval comment.
+Its marker ends with ` stage=proposed`; then a fixed line saying it is shared before it is ready, then `## Why` and
+`## Draft specification (not approved by product)`, or, with nothing drafted, a fixed placeholder line. Marking it
+ready rewrites the same issue as a ready slice (no stage), takes `mach:proposed` off and puts `mach:ready` and the
+approval on. A slice brought in from before Product Studio that has shipped is shared as a closed issue labelled
+`mach:shipped`, its marker ending ` stage=adopted`.
+
+### Records
+
+`.factory/studio/issues.json`: each slice entry may hold `shared` {issue, at, by|null, stage, revision, digest,
+title, spec_sha256, why_sha256, withdrawn?} and `assigned` {to, at, on_github, problem|null, waiting?}; `seen.login` is
+the account this workspace last wrote as; each `seen.slices[]` row may hold `stage`, `sig` and `assignees[]`.

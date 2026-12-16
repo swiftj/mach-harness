@@ -453,7 +453,8 @@ func (v *vt) finish() (any, error) {
 		if v.res.CannotDrive != nil {
 			lines = append(lines, "", "## What stopped the app being driven", "", cannotDriveWords(v.res.CannotDrive), "",
 				"Nothing here says the build is wrong. A person puts right what stopped it, then has the same build verified "+
-					"again: mach decide do "+v.t.ID+" verify-again. No round is used.")
+					"again: mach decide do "+v.t.ID+" verify-again. No round is used. For a check only the live platform can show, a person "+
+					"may instead mark it proven after release: mach decide do "+v.t.ID+" after-release --check <ID> --reason \"<why>\".")
 		}
 		if len(summary.NeighbourFailures) > 0 {
 			lines = append(lines, "", "## A shipped scenario no longer holds", "", neighbourFindings)
@@ -523,7 +524,8 @@ func (v *vt) finish() (any, error) {
 	case status == NeedsPerson && v.res.CannotDrive != nil:
 		out["next"] = "This ticket stops for a person: the verifier could not drive the app here, and nothing showed the build failing. " +
 			cannotDriveWords(v.res.CannotDrive) + " A person puts right what stopped it and has the same build verified again, with no round used: " +
-			"mach decide do " + v.t.ID + " verify-again."
+			"mach decide do " + v.t.ID + " verify-again. For a check only the live platform can show, a person may instead mark it proven after " +
+			"release: mach decide do " + v.t.ID + " after-release --check <ID> --reason \"<why>\"."
 	case status == NeedsPerson:
 		var open []string
 		for _, id := range sortedKeys(unproven) {

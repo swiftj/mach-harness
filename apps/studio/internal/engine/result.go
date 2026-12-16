@@ -110,10 +110,12 @@ func usageError(stderr []byte) (string, bool) {
 var hinted = map[string]bool{
 	"reopen-slice": true, "mark-ready": true, "define-project": true, "edit-project": true, "start-anyway": true,
 	"ready-without-mocks": true, "renumber-slice": true, "renumber-epic": true, "finish-ready": true, "reconcile": true,
+	// 0.53.0: sharing stopped part way; sharing again finishes it, and nothing is made twice.
+	"share-stopped": true,
 }
 
 // noTarget: the project as a whole, or a choice about this act; the hint names nothing.
-var noTarget = map[string]bool{"define-project": true, "edit-project": true, "start-anyway": true}
+var noTarget = map[string]bool{"define-project": true, "edit-project": true, "start-anyway": true, "share-stopped": true}
 
 var (
 	dependsOn = regexp.MustCompile(`depends on (SLICE-[0-9]{3,})`)

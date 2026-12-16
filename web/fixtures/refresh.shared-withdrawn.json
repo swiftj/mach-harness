@@ -1,0 +1,466 @@
+{
+  "exit_code": 0,
+  "data": {
+    "factory_authorized": false,
+    "github": {
+      "repository": "acme/team-space",
+      "refreshed": true,
+      "problem": null,
+      "refreshed_at": "2026-12-16T19:17:03Z",
+      "form": "sub_issues",
+      "project_issue": 1,
+      "project_url": "https://github.com/acme/team-space/issues/1",
+      "epics": {
+        "EPIC-001": 2
+      },
+      "epic_urls": {
+        "EPIC-001": "https://github.com/acme/team-space/issues/2"
+      },
+      "slices": [
+        {
+          "slice_id": "SLICE-001",
+          "in_workspace": true,
+          "saved": "github",
+          "unfinished": false,
+          "issue": 3,
+          "url": "https://github.com/acme/team-space/issues/3",
+          "approved_by": "ada-pm",
+          "approved_by_you": true,
+          "state_label": "mach:ready",
+          "revision": 1,
+          "changed_on_github": false,
+          "newer_elsewhere": false,
+          "number_taken": false,
+          "same_moment": null,
+          "question": null,
+          "question_note": null,
+          "shipped_issues": [],
+          "not_approved": null,
+          "times": {
+            "marked_ready": "2026-11-17T10:00:07Z",
+            "building": null,
+            "question": null,
+            "shipped": null
+          },
+          "progress": "ready_to_build",
+          "shared": null,
+          "assigned_to": null,
+          "assignment": null,
+          "on_github": [
+            {
+              "issue": 3,
+              "state": "open",
+              "state_label": "mach:ready",
+              "revision": 1,
+              "title": "Invite a teammate",
+              "matches_approval": true,
+              "approved_by": "ada-pm",
+              "question": null
+            }
+          ],
+          "title": "Invite a teammate"
+        },
+        {
+          "slice_id": "SLICE-002",
+          "in_workspace": true,
+          "saved": null,
+          "unfinished": false,
+          "issue": 4,
+          "url": "https://github.com/acme/team-space/issues/4",
+          "approved_by": null,
+          "approved_by_you": false,
+          "state_label": null,
+          "revision": null,
+          "changed_on_github": false,
+          "newer_elsewhere": false,
+          "number_taken": false,
+          "same_moment": null,
+          "question": null,
+          "question_note": null,
+          "shipped_issues": [],
+          "not_approved": null,
+          "times": {
+            "marked_ready": null,
+            "building": null,
+            "question": null,
+            "shipped": null
+          },
+          "progress": "draft",
+          "shared": {
+            "issue": 4,
+            "url": "https://github.com/acme/team-space/issues/4",
+            "at": "2026-12-16T19:16:50Z",
+            "by_you": true,
+            "stage": "proposed",
+            "digest": "0308652d3dc150759a44d34c8b4bd9d982c5b9671cf460f0020287815dd8bc62",
+            "revision": 1,
+            "unshared_changes": false,
+            "withdrawn": null
+          },
+          "assigned_to": null,
+          "assignment": null,
+          "on_github": [
+            {
+              "issue": 4,
+              "state": "open",
+              "state_label": null,
+              "revision": 1,
+              "title": "Remove a teammate",
+              "matches_approval": null,
+              "approved_by": null,
+              "question": null
+            }
+          ],
+          "title": "Remove a teammate"
+        },
+        {
+          "slice_id": "SLICE-003",
+          "in_workspace": true,
+          "saved": null,
+          "unfinished": false,
+          "issue": 5,
+          "url": "https://github.com/acme/team-space/issues/5",
+          "approved_by": null,
+          "approved_by_you": false,
+          "state_label": null,
+          "revision": null,
+          "changed_on_github": false,
+          "newer_elsewhere": false,
+          "number_taken": false,
+          "same_moment": null,
+          "question": null,
+          "question_note": null,
+          "shipped_issues": [],
+          "not_approved": null,
+          "times": {
+            "marked_ready": null,
+            "building": null,
+            "question": null,
+            "shipped": null
+          },
+          "progress": "draft",
+          "shared": {
+            "issue": 5,
+            "url": "https://github.com/acme/team-space/issues/5",
+            "at": "2026-12-16T19:16:52Z",
+            "by_you": true,
+            "stage": "proposed",
+            "digest": "1452dc140a74bbb526c53fdfb74985fd15905c153157ebf3361bb8af6f40976b",
+            "revision": 1,
+            "unshared_changes": false,
+            "withdrawn": null
+          },
+          "assigned_to": "ben-pm",
+          "assignment": {
+            "to": "ben-pm",
+            "at": "2026-12-16T19:16:56Z",
+            "on_github": true,
+            "problem": null
+          },
+          "on_github": [
+            {
+              "issue": 5,
+              "state": "open",
+              "state_label": null,
+              "revision": 1,
+              "title": "Invite by link",
+              "matches_approval": null,
+              "approved_by": null,
+              "question": null
+            }
+          ],
+          "title": "Invite by link"
+        },
+        {
+          "slice_id": "SLICE-004",
+          "in_workspace": true,
+          "saved": null,
+          "unfinished": false,
+          "issue": 6,
+          "url": "https://github.com/acme/team-space/issues/6",
+          "approved_by": null,
+          "approved_by_you": false,
+          "state_label": null,
+          "revision": null,
+          "changed_on_github": false,
+          "newer_elsewhere": false,
+          "number_taken": false,
+          "same_moment": null,
+          "question": null,
+          "question_note": null,
+          "shipped_issues": [],
+          "not_approved": null,
+          "times": {
+            "marked_ready": null,
+            "building": null,
+            "question": null,
+            "shipped": null
+          },
+          "progress": "draft",
+          "shared": {
+            "issue": 6,
+            "url": "https://github.com/acme/team-space/issues/6",
+            "at": "2026-12-16T19:16:55Z",
+            "by_you": true,
+            "stage": "proposed",
+            "digest": "d69bf19a8da8d820f0b0325f3b88b6044660ad6dad5eb04c9814e5fb958863e8",
+            "revision": 1,
+            "unshared_changes": false,
+            "withdrawn": null
+          },
+          "assigned_to": "ada-pm",
+          "assignment": {
+            "to": "ada-pm",
+            "at": "2026-12-16T19:16:56Z",
+            "on_github": true,
+            "problem": null
+          },
+          "on_github": [
+            {
+              "issue": 6,
+              "state": "open",
+              "state_label": null,
+              "revision": 1,
+              "title": "Show pending invitations",
+              "matches_approval": null,
+              "approved_by": null,
+              "question": null
+            }
+          ],
+          "title": "Show pending invitations"
+        },
+        {
+          "slice_id": "SLICE-005",
+          "in_workspace": true,
+          "saved": null,
+          "unfinished": false,
+          "issue": null,
+          "url": null,
+          "approved_by": null,
+          "approved_by_you": false,
+          "state_label": null,
+          "revision": null,
+          "changed_on_github": false,
+          "newer_elsewhere": false,
+          "number_taken": false,
+          "same_moment": null,
+          "question": null,
+          "question_note": null,
+          "shipped_issues": [],
+          "not_approved": null,
+          "times": {
+            "marked_ready": null,
+            "building": null,
+            "question": null,
+            "shipped": null
+          },
+          "progress": "ready_for_approval",
+          "shared": {
+            "issue": null,
+            "url": null,
+            "at": "2026-12-16T19:17:00Z",
+            "by_you": false,
+            "stage": "proposed",
+            "digest": "c858a5406c42d7b6148f5912b284056f2da0eebc8b20a93d8f0936de49c7f28f",
+            "revision": 1,
+            "unshared_changes": false,
+            "withdrawn": {
+              "at": "2026-12-16T19:17:02Z",
+              "issue": 7,
+              "by_you": false,
+              "changed_here": false
+            }
+          },
+          "assigned_to": null,
+          "assignment": null,
+          "on_github": [
+            {
+              "issue": 7,
+              "state": "closed",
+              "state_label": null,
+              "revision": 1,
+              "title": "Resend an invitation",
+              "matches_approval": null,
+              "approved_by": null,
+              "question": null
+            }
+          ],
+          "title": "Resend an invitation"
+        }
+      ],
+      "order": [
+        {
+          "epic_id": "EPIC-001",
+          "issue": 2,
+          "slices": [
+            {
+              "slice_id": "SLICE-001",
+              "title": "Invite a teammate",
+              "in_workspace": true,
+              "issue": 3,
+              "state_label": "mach:ready"
+            },
+            {
+              "slice_id": "SLICE-002",
+              "title": "Remove a teammate",
+              "in_workspace": true,
+              "issue": 4,
+              "state_label": null
+            },
+            {
+              "slice_id": "SLICE-003",
+              "title": "Invite by link",
+              "in_workspace": true,
+              "issue": 5,
+              "state_label": null
+            },
+            {
+              "slice_id": "SLICE-004",
+              "title": "Show pending invitations",
+              "in_workspace": true,
+              "issue": 6,
+              "state_label": null
+            },
+            {
+              "slice_id": "SLICE-005",
+              "title": "Resend an invitation",
+              "in_workspace": true,
+              "issue": 7,
+              "state_label": null
+            }
+          ],
+          "on_github": true,
+          "github_order": [
+            "SLICE-001",
+            "SLICE-002",
+            "SLICE-003",
+            "SLICE-004",
+            "SLICE-005"
+          ],
+          "github_read_at": "2026-12-16T19:17:03Z",
+          "matches_github": true,
+          "unfinished": false,
+          "taken_from_github": false,
+          "could_not_read": false,
+          "note": null
+        },
+        {
+          "epic_id": "EPIC-002",
+          "issue": null,
+          "slices": [
+            {
+              "slice_id": "SLICE-006",
+              "title": "Show the seat count",
+              "in_workspace": true,
+              "issue": null,
+              "state_label": null
+            }
+          ],
+          "on_github": false,
+          "github_order": null,
+          "github_read_at": null,
+          "matches_github": null,
+          "unfinished": false,
+          "taken_from_github": false,
+          "could_not_read": false,
+          "note": null
+        }
+      ],
+      "principles": {
+        "saved": null,
+        "unfinished": false,
+        "revision": null,
+        "sha256": null,
+        "approved_by": null,
+        "published_at": null,
+        "issue": 1,
+        "url": "https://github.com/acme/team-space/issues/1",
+        "github": {
+          "revision": null,
+          "approved": null,
+          "approved_by": null,
+          "read_at": "2026-12-16T19:17:03Z"
+        },
+        "newer_elsewhere": false,
+        "changed_on_github": false
+      },
+      "same_id_twice": [],
+      "changed_elsewhere": [],
+      "text_taken": []
+    },
+    "joined": {
+      "already_here": {
+        "epics": [
+          "EPIC-001"
+        ],
+        "project": true,
+        "slices": [
+          "SLICE-001",
+          "SLICE-002",
+          "SLICE-003",
+          "SLICE-004"
+        ]
+      },
+      "factory_authorized": false,
+      "github": {
+        "checked": true,
+        "connected": true,
+        "problem": null,
+        "repository": "acme/team-space"
+      },
+      "in_words": [],
+      "joined": true,
+      "kept_changed": [],
+      "not_taken": [],
+      "note": "SLICE-005 was taken off GitHub by the person who shared it (#7 is closed). Your copy stays here, only on this computer; you had not changed it.",
+      "only_on_their_computer": "Drafts never marked ready, PRDs, designs, ideas' working files and interview notes exist only on the computer where they were written.",
+      "project": {
+        "issue": 1,
+        "name": "Team Space",
+        "project_id": "team-space",
+        "url": "https://github.com/acme/team-space/issues/1"
+      },
+      "project_words": "This repository's project is Team Space. MACH brought it in from GitHub: 1 epic and 4 slices, 1 ready and 3 not marked ready.",
+      "remaining": 0,
+      "renumbered": [],
+      "taken": {
+        "epics": [],
+        "ideas": [],
+        "needs": false,
+        "principles": false,
+        "project": false,
+        "slices": []
+      },
+      "undecided": [],
+      "updated": [],
+      "waiting_for_import": [],
+      "warned": [
+        "SLICE-005 was taken off GitHub by the person who shared it (#7 is closed). Your copy stays here, only on this computer; you had not changed it."
+      ],
+      "withdrawn": [
+        {
+          "issue": 7,
+          "slice_id": "SLICE-005",
+          "words": "SLICE-005 was taken off GitHub by the person who shared it (#7 is closed). Your copy stays here, only on this computer; you had not changed it."
+        }
+      ]
+    },
+    "problem": null,
+    "refreshed": true,
+    "requests": {
+      "repository": "acme/team-space",
+      "refreshed": true,
+      "refreshed_at": "2026-12-16T19:17:02Z",
+      "problem": null,
+      "truncated": false,
+      "truncated_note": null,
+      "items": [],
+      "updates_waiting": 0,
+      "updates_waiting_note": null,
+      "could_not_update": [],
+      "could_not_update_note": null
+    }
+  },
+  "refused": null,
+  "hint": null
+}

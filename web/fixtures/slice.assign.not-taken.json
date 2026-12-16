@@ -1,0 +1,20 @@
+{
+  "exit_code": 0,
+  "data": {
+    "assigned_to": "nobody-here",
+    "factory_authorized": false,
+    "issue": 6,
+    "note": "SLICE-004 was assigned to ada-pm on GitHub; it is now assigned to nobody-here instead. SLICE-004 is assigned to nobody-here here. GitHub would not assign #6 to nobody-here. GitHub did not answer as expected. GitHub said: \"failed to update https://github.com/acme/team-space/issues/6: could not assign user: 'nobody-here' not found\". It is kept here as you intended. Check that nobody-here is the right GitHub login and can be assigned issues in this repository (someone with access to it on GitHub), then assign it again.",
+    "on_github": false,
+    "problem": "GitHub would not assign #6 to nobody-here. GitHub did not answer as expected. GitHub said: \"failed to update https://github.com/acme/team-space/issues/6: could not assign user: 'nobody-here' not found\". It is kept here as you intended. Check that nobody-here is the right GitHub login and can be assigned issues in this repository (someone with access to it on GitHub), then assign it again.",
+    "slice_id": "SLICE-004",
+    "warned": [
+      "SLICE-004 was assigned to ada-pm on GitHub; it is now assigned to nobody-here instead."
+    ],
+    "was": [
+      "ada-pm"
+    ]
+  },
+  "refused": null,
+  "hint": null
+}

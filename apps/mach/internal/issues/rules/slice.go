@@ -24,6 +24,7 @@ var ProductLabels = map[string]LabelSpec{
 	"mach:project":  {"5319E7", "MACH: the product's vision and outcomes"},
 	"mach:epic":     {"0052CC", "MACH: an epic; its slices are listed under it"},
 	"mach:slice":    {"C5DEF5", "MACH: one slice of product work, written by Product Studio"},
+	"mach:proposed": {"D4C5F9", "MACH: shared before it is ready, for the team to see and refine; the builders leave it alone"},
 	"mach:ready":    {"1D76DB", "MACH: approved by product; the builders may take it"},
 	"mach:building": {"FBCA04", "MACH: the builders have taken it"},
 	"mach:question": {"D93F0B", "MACH: the builders need the product manager's answer"},
@@ -31,7 +32,10 @@ var ProductLabels = map[string]LabelSpec{
 }
 
 const (
-	ReadyLabel    = "mach:ready"
+	ReadyLabel = "mach:ready"
+	// ProposedLabel marks a slice shared before it is ready (0.53.0): teammates' Product Studio takes it in at a
+	// refresh, and the Factory never builds it. Product Studio sets it, and removes it when the slice is marked ready.
+	ProposedLabel = "mach:proposed"
 	BuildingLabel = "mach:building"
 	SliceLabel    = "mach:slice"
 	EpicLabel     = "mach:epic"
@@ -67,7 +71,11 @@ const (
 	smallWidenedRulePattern = `[a-z][a-z-]{0,39}`
 	smallAtPattern          = `[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-9]{2})`
 	SmallAsked              = "asked"
-	smallPattern            = `(?: kind=small change=(fix|adjustment)(?: rule=(` + smallShippedRulePattern + `))?` +
+	// stagePattern is the marker's last field (0.53.0): absent for a slice marked ready, "proposed" for a slice shared
+	// before it is ready, "adopted" for a slice written before Product Studio that has shipped. A reader that does not
+	// know the field (MACH before 0.53.0) finds no marker at all, so it never takes either for a ready slice.
+	stagePattern = `(?: stage=(proposed|adopted))?`
+	smallPattern = `(?: kind=small change=(fix|adjustment)(?: rule=(` + smallShippedRulePattern + `))?` +
 		`(?: widened=(` + smallWidenedRulePattern + `)@(` + smallAtPattern + `))?)?`
 )
 
@@ -77,7 +85,7 @@ var (
 	smallWidenedRuleRE = regexp.MustCompile(`\A` + smallWidenedRulePattern + `\z`)
 	smallAtRE          = regexp.MustCompile(`\A` + smallAtPattern + `\z`)
 	sliceMarkerRE      = regexp.MustCompile(`\A<!-- mach:slice id=(SLICE-[0-9]{3,}) revision=([0-9]{1,6}) epic=#([0-9]{1,9}) depends=(none|#[0-9]{1,9}(?:,#[0-9]{1,9})*)\n` +
-		`     spec-sha256=([0-9a-f]{64}) why-sha256=([0-9a-f]{64})(?: jira=(\S+))?(?: mocks=([0-9a-f]{64}))?` + smallPattern + ` -->\n`)
+		`     spec-sha256=([0-9a-f]{64}) why-sha256=([0-9a-f]{64})(?: jira=(\S+))?(?: mocks=([0-9a-f]{64}))?` + smallPattern + stagePattern + ` -->\n`)
 	followsRE  = regexp.MustCompile(`\AChanges #([0-9]{1,9}), which has shipped\.\n`)
 	approvalRE = regexp.MustCompile(`<!-- mach:approval id=(SLICE-[0-9]{3,}) revision=([0-9]{1,6}) by=(` + LoginPattern + `) ` +
 		`spec-sha256=([0-9a-f]{64}) why-sha256=([0-9a-f]{64})(?: jira=([A-Z][A-Z0-9_]{1,31}-[1-9][0-9]{0,8}))?(?: mocks=([0-9a-f]{64}))?` + smallPattern + ` -->`)
@@ -221,6 +229,12 @@ func EpicTaskLabel(number int) (string, error) {
 	return "mach:epic-" + itoa(number), nil
 }
 
+// The stages a slice marker names besides ready (0.53.0).
+const (
+	StageProposed = "proposed"
+	StageAdopted  = "adopted"
+)
+
 // SliceMarkerFields are what a slice's hidden marker carries.
 type SliceMarkerFields struct {
 	SliceID     string
@@ -232,6 +246,7 @@ type SliceMarkerFields struct {
 	Jira        string // "" for none
 	MocksSHA256 string // "" for none
 	Small       *Small
+	Stage       string // "" for a slice marked ready; StageProposed or StageAdopted
 }
 
 // SliceMarker is a slice issue body's hidden marker.
@@ -256,6 +271,12 @@ func SliceMarker(f SliceMarkerFields) (string, error) {
 	small, err := SmallSuffix(f.Small)
 	if err != nil {
 		return "", err
+	}
+	if f.Stage != "" && f.Stage != StageProposed && f.Stage != StageAdopted {
+		return "", errors.New("a slice marker's stage is proposed or adopted")
+	}
+	if f.Stage != "" {
+		small += " stage=" + f.Stage
 	}
 	listed := "none"
 	if len(f.Depends) > 0 {
@@ -334,6 +355,7 @@ type SliceMarkerInfo struct {
 	MocksSHA256 string  `json:"mocks_sha256,omitempty"` // only a slice with design mocks
 	Mocks       []Mock  `json:"mocks,omitempty"`
 	Small       *Small  `json:"small,omitempty"` // only a small change
+	Stage       string  `json:"stage,omitempty"` // 0.53.0: "proposed" or "adopted"; none for a slice marked ready
 }
 
 // SliceBody is a slice issue body read back.
@@ -382,6 +404,17 @@ func ParseSliceBody(body string) *SliceBody {
 		}
 		parsed.JiraInvalid = key != "" && !IsJiraKey(key)
 		rest := text[m[1]:]
+		parsed.Stage = g(13)
+		if parsed.Stage != "" {
+			// A proposal or an adopted slice: its own lead line, then its text (proposal.go).
+			parsed.Why, parsed.Spec = stagedText(parsed.Stage, rest, parsed.WhySHA256, parsed.SpecSHA256)
+			parsed.Intact = parsed.Why != nil
+			result = parsed
+			if parsed.Intact {
+				break
+			}
+			continue
+		}
 		if small := smallFrom(g(9), g(10), g(11), g(12)); small != nil {
 			parsed.Small = small
 			if !IsSmallRecord(small) {

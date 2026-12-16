@@ -9,6 +9,17 @@ In every type:
 - **One plain command per call (a Factory run is unattended).** Only MACH's program may run, as `VERIFY` commands; a driver's own lines run inside `VERIFY capture`, not as your commands. Never chain commands, never redirect (`>`, a heredoc), never `cd`, and never set shell variables. A tool this section names that is refused there (a browser, a terminal recorder, `curl`) is a gap to report: let `VERIFY finish` say the evidence is incomplete. The commands allowed there are the person's choice, so do not run that tool by another route. A browser or screen capture is the exception: `VERIFY start` checks itself whether one can start here, and when none can it asks for evidence that needs no screen (`capture_instead`; see "Without a screen" below).
 - Use synthetic data, on the app's own test data store, so nothing touches the project's own folder or real data.
 
+## Signing in (every type)
+
+A check that needs a signed-in user signs in the way the project's `verify.sign_in` says, which `VERIFY start` gives as `sign_in` in `verify-start.json`. MACH signs in to nothing itself.
+
+- **`kind: stand-in`**: the app has a local stand-in for its identity provider, used only when it runs for verification. `how` names the route or command that signs a test user in; call it from the driver (`mach verify do http GET /test/sign-in?user=pat`, or `mach verify do run -- <command>`) before the steps that need the user, and keep what came back like any other evidence.
+- **`kind: test-accounts`**: test identities sign in through the app's own sign-in. Drive that sign-in as `how` says, as one of `users`.
+- **`kind: none`**: the app has no sign-in; nothing to do.
+- **The settings it names** (`env`) reach the app and the driver from the session MACH runs in. A driver reads them by name, for example `"$TEST_SIGN_IN_KEY"`, and never writes a value into evidence, a driver, the kit or a transcript. `env_not_set` lists the ones missing here: a check that needs one cannot sign in, so run `VERIFY cannot-drive` naming it.
+- **Not set at all** (`set: false`): look for a way in first (the entry points note, the kit). With none, run `VERIFY cannot-drive` and say that signing in is what stops the checks; the person is told how to add `verify.sign_in`.
+- A way of signing in that works and that later tickets can use (a short shell file that calls the stand-in) belongs in the kit: `VERIFY kit <ticket> --add <file> --as sign-in.sh`.
+
 ## web
 
 - **Drive it:** `mach verify do http` for what the server answers (each request and response saved as a `.http` file), and `mach verify do screenshot <path> <name>` at each Then step that shows something to a person (a PNG, through the project's Playwright or one on this machine). Take before and after screenshots for anything that changes what is displayed.

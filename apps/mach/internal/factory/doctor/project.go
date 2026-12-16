@@ -545,3 +545,38 @@ func (s *session) checkScreen(ctx context.Context) []Row {
 	}
 	return []Row{row(id, title, OK, fmt.Sprintf("A browser cannot be started here; %s changes are verified without screenshots.%s", kind, said), "")}
 }
+
+// usersAppTypes are the app types whose checks may need a signed-in user: people or callers sign in to them.
+var usersAppTypes = []string{"web", "api", "rest", "grpc", "desktop", "mobile"}
+
+// checkSignIn (0.53.0): for a project whose app has users, whether it has told MACH how a check signs in when the app
+// is run for verification (verify.sign_in). Unset is a note, never a warning: many apps' checks need no sign-in. A
+// setting that cannot be used as written (a secret in it, say) is a warning, with what to do. Nothing when the app type
+// cannot be told or has no users.
+func (s *session) checkSignIn() []Row {
+	const id, title = "verify.sign_in", "Signing in for verification"
+	var users []string
+	for _, kind := range s.appTypes() {
+		if contains(usersAppTypes, kind) {
+			users = append(users, kind)
+		}
+	}
+	signIn := s.cfg.Verify.SignIn
+	if len(users) == 0 && signIn == nil {
+		return nil
+	}
+	if signIn == nil {
+		return []Row{row(id, title, OK, fmt.Sprintf("verify.sign_in is not set in %s. If a check of this %s app needs a signed-in user, "+
+			"add it so the verifier knows how to sign in, for example: %s. Names of settings only, never their values.",
+			configName, strings.Join(users, " and "), strings.Join(strings.Fields(config.SignInExample), " ")), "")}
+	}
+	if problems := signIn.Problems(); len(problems) > 0 {
+		return []Row{row(id, title, Warn, "verify.sign_in in "+configName+" cannot be used as written, so the verifier is not given it: "+
+			strings.Join(problems, " "), "Fix verify.sign_in in "+configName+" as said, then run /mach doctor again.")}
+	}
+	if signIn.Kind == "none" {
+		return []Row{row(id, title, OK, "verify.sign_in says this app has no sign-in.", "")}
+	}
+	return []Row{row(id, title, OK, fmt.Sprintf("verify.sign_in is set (%s): the verifier is told how a check signs in, with %d test %s.",
+		signIn.Kind, len(signIn.Users), plural(len(signIn.Users), "identity", "identities")), "")}
+}

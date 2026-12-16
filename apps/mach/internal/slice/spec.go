@@ -201,6 +201,11 @@ type Options struct {
 	// Dependencies are the slice IDs this slice depends on, where the caller knows them (Product Studio); nil checks
 	// nothing of the kind.
 	Dependencies []string
+	// Held are the slice IDs an issue on GitHub holds, with the title it holds, where the caller knows them (Product
+	// Studio, 0.53.0): an Out of scope item reserving one of them for another feature is said at once.
+	Held map[string]string
+	// NextFree is the next free slice ID, named when a reservation clashes (Product Studio, 0.53.0); "" names none.
+	NextFree string
 }
 
 // Model is the spec as read: what `--export` prints, every decision rule expanded into test cases.
@@ -374,7 +379,7 @@ func Analyze(text, fileName string, o Options) ([]Finding, *Model) {
 			m.InScope = bulletTexts(in)
 		}
 		if out := subsection(s, "Out of scope"); out != nil {
-			m.OutOfScope = checkOutOfScope(out, sliceID, otherIDs, reserved, r)
+			m.OutOfScope = checkOutOfScope(out, sliceID, otherIDs, reserved, o, r)
 		}
 	}
 	if s := found["Preconditions"]; s != nil {
@@ -821,7 +826,11 @@ func collectReservations(others map[string]string, names []string) map[string][]
 	return reserved
 }
 
-func checkOutOfScope(s *section, sliceID string, otherIDs map[string]string, reserved map[string][]reservation, r *report) []Deferred {
+func checkOutOfScope(s *section, sliceID string, otherIDs map[string]string, reserved map[string][]reservation, o Options, r *report) []Deferred {
+	next := ""
+	if o.NextFree != "" {
+		next = " The next free number is " + o.NextFree + "."
+	}
 	deferred := []Deferred{}
 	for _, b := range bullets(s) {
 		if IsNone(b.text) {
@@ -848,8 +857,12 @@ func checkOutOfScope(s *section, sliceID string, otherIDs map[string]string, res
 			for _, res := range reserved[target] {
 				if !shareWords(feature, res.feature) {
 					r.warning(b.n, "reserved-id", fmt.Sprintf("%s is already reserved by %s for '%s'. Point '%s' at a new ID unless both belong in "+
-						"the same future slice.", target, res.spec, res.feature, feature))
+						"the same future slice.", target, res.spec, res.feature, feature)+next)
 				}
+			}
+			if title, ok := o.Held[target]; ok && !shareWords(feature, title) {
+				r.warning(b.n, "reserved-id", fmt.Sprintf("%s is already held on GitHub by a slice titled '%s'. Point '%s' at a new ID unless it is "+
+					"that slice.", target, title, feature)+next)
 			}
 		}
 	}

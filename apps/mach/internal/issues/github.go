@@ -55,9 +55,9 @@ const (
 	issueJQ         = "{id: .user.id, login: .user.login, type: .user.type, created_at: .created_at, state: .state, title: .title, body: .body}"
 	eventsJQ        = `.[] | select(.event=="labeled" or .event=="unlabeled") | {event, label: .label.name, login: .actor.login, id: .actor.id, type: .actor.type, app: (.performed_via_github_app != null), at: .created_at}`
 	permissionJQ    = "{permission, role_name}"
-	productIssueJQ  = "{number: .number, state: .state, title: .title, body: .body, labels: [.labels[].name], updated_at: .updated_at}"
+	productIssueJQ  = "{number: .number, state: .state, title: .title, body: .body, labels: [.labels[].name], updated_at: .updated_at, assignees: [(.assignees // [])[].login]}"
 	commentsJQ      = ".[] | {comment_id: .id, login: .user.login, id: .user.id, type: .user.type, app: (.performed_via_github_app != null), created_at: .created_at, updated_at: .updated_at, body: .body}"
-	subIssuesJQ     = ".[] | {number: .number}"
+	subIssuesJQ     = ".[] | {number: .number, state: .state, labels: [(.labels // [])[] | .name]}"
 	epicViewJQ      = ".[] | {comment_id: .id, login: .user.login, body: .body}"
 	readyListLimit  = "200"
 	sliceIDsLimit   = "1000"
@@ -147,6 +147,15 @@ func (t *Tracker) readIssue(repository string, number int64) (*rules.Issue, *rul
 			issue.Labels = append(issue.Labels, s)
 		}
 	}
+	var assignees []string
+	for _, a := range r.Arr("assignees") {
+		if s, ok := rules.String(a); ok {
+			assignees = append(assignees, s)
+		}
+	}
+	if logins := rules.Logins(assignees); len(logins) > 0 {
+		issue.Assignees = logins
+	}
 	return issue, nil
 }
 
@@ -208,6 +217,15 @@ func (t *Tracker) readEpic(repository string, number int64) Epic {
 	e.EpicID, e.Title, e.body = &id, &title, issue.Body
 	out, _ := t.ghRead(t.api("repos/"+repository+"/issues/"+itoa64(number)+"/sub_issues?per_page=100", subIssuesJQ, true)...)
 	for _, item := range rules.RawLines(out) {
+		var labels []string
+		for _, l := range item.Arr("labels") {
+			if name, ok := rules.String(l); ok {
+				labels = append(labels, name)
+			}
+		}
+		if strings.EqualFold(item.S("state"), "closed") && contains(labels, rules.ProposedLabel) {
+			continue // a closed proposal is nothing (0.53.0): never one of the epic's slices
+		}
 		if n, ok := item.Int("number"); ok && rules.IsIssueNumber(n) {
 			e.Order = append(e.Order, n)
 		}
@@ -233,6 +251,18 @@ func (t *Tracker) issueIsHere(repository string, number int64) (bool, error) {
 	r, _ := rules.ParseRaw([]byte(out))
 	url := r.S("url")
 	return strings.HasPrefix(strings.ToLower(url), strings.ToLower("https://github.com/"+repository+"/issues/")), nil
+}
+
+// issueHereWithLabels is issueIsHere with the issue's labels from the same read, for a write that must not touch a
+// proposal (0.53.0). A stand-in or an older gh that gives no labels gives none.
+func (t *Tracker) issueHereWithLabels(repository string, number int64) (bool, []string, error) {
+	out, err := t.gh("issue", "view", itoa64(number), "--repo", repository, "--json", "number,url,labels")
+	if err != nil {
+		return false, nil, err
+	}
+	r, _ := rules.ParseRaw([]byte(out))
+	url := r.S("url")
+	return strings.HasPrefix(strings.ToLower(url), strings.ToLower("https://github.com/"+repository+"/issues/")), labelNames(r), nil
 }
 
 // withFile writes text to a temporary file for gh to read (--body-file, --input), and removes it afterwards.

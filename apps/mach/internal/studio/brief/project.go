@@ -363,6 +363,37 @@ func cmdEpicAdd(e *env) (any, error) {
 	return Answer{"epic": data, "scope_notes": EpicScopeNotes(data, e.app)}, nil
 }
 
+// unshareEpic takes every shared draft of an epic set aside off GitHub: the slices taken off, and the sentences that
+// say so. It never refuses: a draft GitHub could not be reached for is said, with what to do.
+func (e *env) unshareEpic(epicID string) ([]string, string) {
+	h, err := e.handoff()
+	if err != nil {
+		return nil, ""
+	}
+	l := h.Load()
+	var done, failed []string
+	for _, s := range e.m.Slices() {
+		entry := l.Slices[s.SliceID]
+		if s.EpicID != epicID || entry == nil || entry.Shared == nil || entry.Number == nil || entry.Shared.Stage != "proposed" {
+			continue
+		}
+		if _, err := h.Unshare(e.c, s.SliceID, "its epic was set aside"); err != nil {
+			failed = append(failed, s.SliceID)
+			continue
+		}
+		done = append(done, s.SliceID)
+	}
+	var words []string
+	if len(done) > 0 {
+		words = append(words, fmt.Sprintf("Its shared drafts are taken off GitHub: %s. They stay here, only on this computer.", strings.Join(done, ", ")))
+	}
+	if len(failed) > 0 {
+		words = append(words, fmt.Sprintf("These are still shared on GitHub, because GitHub could not be reached: %s. ", strings.Join(failed, ", "))+
+			e.say("Take each off with unshare once GitHub can be reached.", "Take each off once GitHub can be reached."))
+	}
+	return done, strings.Join(words, " ")
+}
+
 func cmdEpicSet(e *env) (any, error) {
 	if err := e.prepare(); err != nil {
 		return nil, err
@@ -400,7 +431,14 @@ func cmdEpicSet(e *env) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return Answer{"epic": data, "scope_notes": EpicScopeNotes(data, e.app)}, nil
+	out := Answer{"epic": data, "scope_notes": EpicScopeNotes(data, e.app)}
+	if o.Status.set && data.Status == product.EpicDeferred {
+		// 0.53.0: setting an epic aside takes its shared drafts off GitHub; they stay here, only on this computer.
+		if unshared, note := e.unshareEpic(data.EpicID); len(unshared) > 0 || note != "" {
+			out["unshared"], out["note"] = nonNilStrings(unshared), note
+		}
+	}
+	return out, nil
 }
 
 // jiraKey is the key to store ("" to remove it), checked against Jira's form with the issue rules' one rule.

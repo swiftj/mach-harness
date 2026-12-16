@@ -12,6 +12,7 @@ Then, when they are not empty: `holding_up`, each entry's `words` as written (a 
 
 - A slice with `also_held_by` is one this machine has a ticket for while another account's claim holds its issue: say so, and that `/mach <ticket>` says more.
 - `stale` is information. A stale slice is free for the Factory's own choice to take; an engineer who names a slice takes it over at any time (`product dispatch <slice> --by-person`). Never tell the person to contact the other engineer.
+- A slice whose state is `proposed` is one product shared before it is ready, for the team to see and refine: say it after the epic's other slices, with "refined by" and each login in `refined_by` when there are any, and the epic's one line of how many are proposed. A proposal is never waiting, stuck or stale, and the Factory never builds it; it is built once product marks it ready in Product Studio. Never offer to start one.
 - Where `store` is `git`, say once that work on another machine shows only after it is merged.
 - The answer names slices, tickets, accounts, stages and times. Never add a spec, a diff or evidence to it.
 

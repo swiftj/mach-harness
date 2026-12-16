@@ -6,8 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"mach/internal/config"
 )
 
 // 0.38.1's tests/test_security_scan.py::DocsTest: the scan is on unless a project turns it off, and the builder and the
@@ -34,9 +32,8 @@ func TestTheTemplateAndTheDefaultTurnTheScanOn(t *testing.T) {
 	if len(template.Security.Scan) != 1 || template.Security.Scan["enabled"] != true {
 		t.Errorf("the template's security.scan: %v", template.Security.Scan)
 	}
-	if !config.Default().Security.Scan.Enabled {
-		t.Error("a project that says nothing has the scan on")
-	}
+	// That a project that says nothing has the scan on is config's own test (TestTheScanIsOnUnlessTurnedOff): config
+	// reads this package for verify.sign_in, so this package's tests cannot read config.
 }
 
 func TestTheBuilderAndTheReviewersAreTold(t *testing.T) {

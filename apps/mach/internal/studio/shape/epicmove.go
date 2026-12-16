@@ -133,14 +133,32 @@ func (s *Studio) SliceMoveToEpic(ctx context.Context, id, to, before, after stri
 		return nil, err
 	}
 	sl, ok := all[id]
-	if !ok {
-		return nil, refusal.Newf("not-here", "%s is not in your workspace, so it cannot be moved here. Nothing was changed.", id).
-			Then(s.say(fmt.Sprintf("Open it here first (slice take %s), then move it.", id), "Open it here first, then move it."))
-	}
 	target, err := s.epic(to)
 	if err != nil {
 		return nil, refusal.Newf("no-epic", "No epic %s is in this workspace. Nothing was changed.", to).
 			Then(s.say("Name one of your epics, or add it first (epic add).", "Choose one of your epics, or add it first."))
+	}
+	if !ok {
+		found, adoptable := s.adoptable(ctx, id)
+		if !adoptable {
+			return nil, refusal.Newf("not-here", "%s is not in your workspace, so it cannot be moved here. Nothing was changed.", id).
+				Then(s.say(fmt.Sprintf("Open it here first (slice take %s), then move it.", id), "Open it here first, then move it."))
+		}
+		// 0.53.0: written before Product Studio; bringing it in under the epic is the move.
+		note, err := s.adopt(ctx, id, to, found)
+		if err != nil {
+			return nil, err
+		}
+		h, err := s.Handoff()
+		if err != nil {
+			return nil, err
+		}
+		local, _, _ = s.local()
+		rows := h.Load().OrderRows(local, []string{to})
+		position := slices.IndexFunc(rows[0].Slices, func(o handoff.OrderedSlice) bool { return o.SliceID == id }) + 1
+		return Answer{"moved": id, "from_epic": nil, "epic_id": to, "position": position, "order": rows[0], "from_order": nil, "github": "not_needed",
+			"adopted": map[string]any{"from": found.From, "path": found.Path, "shipped": found.Shipped}, "warned": []string{}, "jira": nil,
+			"factory_authorized": false, "note": note}, nil
 	}
 	from := sl.EpicID
 	if from == to {
@@ -262,6 +280,8 @@ func (s *Studio) EpicSplit(ctx context.Context, epicID string, words brief.EpicW
 		return nil, err
 	}
 	var named []string
+	toAdopt := map[string]*repoSpec{}
+	var adoptOrder []string
 	for _, id := range sliceIDs {
 		id = strings.TrimSpace(id)
 		if !sliceIDRE.MatchString(id) {
@@ -269,6 +289,15 @@ func (s *Studio) EpicSplit(ctx context.Context, epicID string, words brief.EpicW
 				Then("Name each slice by its ID.")
 		}
 		sl, ok := all[id]
+		if !ok {
+			if found, adoptable := s.adoptable(ctx, id); adoptable {
+				if toAdopt[id] == nil {
+					adoptOrder = append(adoptOrder, id)
+				}
+				toAdopt[id] = found // 0.53.0: written before Product Studio; brought in under the new epic
+				continue
+			}
+		}
 		if !ok || sl.EpicID != epicID {
 			return nil, refusal.Newf("not-in-epic", "%s is not a slice of %s in your workspace. Nothing was changed.", id, epicID).
 				Then(s.say(fmt.Sprintf("Name slices of %s (status lists them).", epicID), fmt.Sprintf("Choose slices of %s.", epicID)))
@@ -287,7 +316,14 @@ func (s *Studio) EpicSplit(ctx context.Context, epicID string, words brief.EpicW
 	if err != nil {
 		return nil, err
 	}
-	var warned, jira, onGitHubIDs, folderIDs []string
+	var warned, jira, onGitHubIDs, folderIDs, adoptedNotes []string
+	for _, id := range adoptOrder {
+		note, err := s.adopt(ctx, id, made.EpicID, toAdopt[id])
+		if err != nil {
+			return nil, carried(err, []string{fmt.Sprintf("%s was added.", made.EpicID)})
+		}
+		adoptedNotes = append(adoptedNotes, note)
+	}
 	for _, id := range named {
 		one, err := s.moveOne(id, made, -1)
 		if err != nil {
@@ -331,11 +367,16 @@ func (s *Studio) EpicSplit(ctx context.Context, epicID string, words brief.EpicW
 		before = old
 	}
 	note := append([]string{}, warned...)
-	note = append(note, fmt.Sprintf("%s is added, and %s %s moved to it from %s, in the order %s had there.", made.EpicID, andList(named), verbFor(len(named)),
-		epicID, pick(len(named) > 1, "they", "it")),
-		s.githubMoveWords(made.EpicID, github, problem, l.EpicNumber(made.EpicID), folder, whose, many))
+	if len(named) > 0 {
+		note = append(note, fmt.Sprintf("%s is added, and %s %s moved to it from %s, in the order %s had there.", made.EpicID, andList(named), verbFor(len(named)),
+			epicID, pick(len(named) > 1, "they", "it")),
+			s.githubMoveWords(made.EpicID, github, problem, l.EpicNumber(made.EpicID), folder, whose, many))
+	} else {
+		note = append(note, fmt.Sprintf("%s is added.", made.EpicID))
+	}
+	note = append(note, adoptedNotes...)
 	note = append(note, jira...)
-	return Answer{"epic": made, "from_epic": before, "moved": named, "orders": l.OrderRows(local, []string{epicID, made.EpicID}), "github": github,
+	return Answer{"epic": made, "from_epic": before, "moved": nonNil(named), "adopted": nonNil(adoptOrder), "orders": l.OrderRows(local, []string{epicID, made.EpicID}), "github": github,
 		"warned": nonNil(append(warned, jira...)), "scope_notes": brief.EpicScopeNotes(made, s.App), "factory_authorized": false,
 		"note": strings.Join(note, " ")}, nil
 }

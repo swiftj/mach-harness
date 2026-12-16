@@ -100,6 +100,8 @@ type Entry struct {
 	Reopened     int                  `json:"reopened,omitzero"` // 0.52.0: times taken back from the builders (slice reopen)
 	NotApproved  *NotApproved         `json:"not_approved,omitempty"`
 	Base         *Base                `json:"base,omitempty"`
+	Shared       *Shared              `json:"shared,omitempty"`   // 0.53.0: on GitHub before it is ready (a proposal), or adopted
+	Assigned     *Assigned            `json:"assigned,omitempty"` // 0.53.0: who the product manager assigned it to
 	// Undecided is joining's record of a workspace from before the base (0.38.1 join.py): read and cleared here,
 	// written by joining.
 	Undecided jsontext.Value `json:"undecided,omitempty"`
@@ -123,6 +125,44 @@ type Run struct {
 	Steps       map[string]string `json:"steps"`
 	StartedAt   string            `json:"started_at"`
 	Rest        store.Rest        `json:"-"`
+}
+
+// Shared is a slice on GitHub that is not marked ready (0.53.0): a proposal this workspace shared or took from
+// GitHub, or a slice written before Product Studio that has shipped. Sharing again writes only when the digest of
+// what would be written differs.
+type Shared struct {
+	Issue      int         `json:"issue"`
+	At         string      `json:"at"`          // when this workspace last wrote it, or took it from GitHub
+	By         *string     `json:"by"`          // the account that wrote it from here; null when it was taken from GitHub
+	Stage      string      `json:"stage"`       // "proposed" or "adopted"
+	Revision   int         `json:"revision"`    // the version it becomes when it is marked ready
+	Digest     string      `json:"digest"`      // SHA-256 of the issue's title and body as written or taken
+	Title      string      `json:"title"`       // the title as written or taken
+	SpecSHA256 string      `json:"spec_sha256"` // of the spec as written or taken ("" draft text hashes too)
+	WhySHA256  string      `json:"why_sha256"`
+	Withdrawn  *Withdrawal `json:"withdrawn,omitempty"`
+	Rest       store.Rest  `json:"-"`
+}
+
+// Withdrawal is a shared proposal taken off GitHub: by this workspace (unshare, or its epic set aside), or by the
+// person who shared it, seen at a refresh.
+type Withdrawal struct {
+	At          string     `json:"at"`
+	Issue       int        `json:"issue"`
+	ByYou       bool       `json:"by_you"`
+	ChangedHere bool       `json:"changed_here"` // this workspace had changes of its own that were never shared
+	Rest        store.Rest `json:"-"`
+}
+
+// Assigned is who the product manager assigned a slice to: a GitHub login, as intended here, and whether its issue
+// on GitHub says so.
+type Assigned struct {
+	To       string     `json:"to"`
+	At       string     `json:"at"`
+	OnGitHub bool       `json:"on_github"`
+	Problem  *string    `json:"problem"`          // why GitHub did not take it, in plain words; null when it did
+	Waiting  bool       `json:"waiting,omitzero"` // GitHub could not be reached: set at the next refresh or share
+	Rest     store.Rest `json:"-"`
 }
 
 // Lost is a slice issue (or an epic's) this workspace made at the same moment as an earlier one holding its ID:
@@ -200,6 +240,7 @@ type Seen struct {
 	// Why the last refresh could not read GitHub, and when: null once a refresh has read it, no key before any refresh.
 	Problem      product.Kept[string] `json:"problem,omitzero"`
 	ProblemAt    product.Kept[string] `json:"problem_at,omitzero"`
+	Login        string               `json:"login,omitempty"` // 0.53.0: the GitHub account this workspace last wrote as (status --mine)
 	OrderTaken   []string             `json:"order_taken,omitzero"`
 	OrderNotRead []string             `json:"order_not_read,omitzero"`
 	Rest         store.Rest           `json:"-"`
@@ -218,6 +259,9 @@ type SeenSlice struct {
 	CommentsRead    product.Kept[bool] `json:"comments_read,omitzero"` // written by a refresh; a row marking ready writes has none
 	Question        *string            `json:"question"`
 	Times           Times              `json:"times"`
+	Stage           string             `json:"stage,omitempty"`    // 0.53.0: "proposed" or "adopted" as its marker says
+	Sig             string             `json:"sig,omitempty"`      // 0.53.0: what the issue holds (GitHubSig), for a proposal's newer_elsewhere
+	Assignees       []string           `json:"assignees,omitzero"` // 0.53.0: the logins its issue is assigned to
 	Rest            store.Rest         `json:"-"`
 }
 

@@ -1,0 +1,11 @@
+{
+  "exit_code": 0,
+  "data": {
+    "factory_authorized": false,
+    "issue": 6,
+    "note": "SLICE-004 is taken off GitHub (#6 is closed, with a note saying so). It stays here, only on this computer. Share it again whenever you want.",
+    "unshared": "SLICE-004"
+  },
+  "refused": null,
+  "hint": null
+}

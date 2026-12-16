@@ -25,6 +25,9 @@ type ListedSlice struct {
 	Number    int64  `json:"number"`
 	UpdatedAt string `json:"updated_at"`
 	Taken     bool   `json:"taken,omitzero"` // carries mach:building in place of mach:ready
+	// Proposed: it carries mach:proposed as well (0.53.0), a slice caught part-way through being marked ready. Its
+	// approval decides as for any other; the label is only said.
+	Proposed bool `json:"proposed,omitzero"`
 }
 
 // SliceList is the open slice issues marked ready or taken.
@@ -81,11 +84,77 @@ func (t *Tracker) SliceList() SliceList {
 		if item == nil || !ok || !rules.IsIssueNumber(n) || !contains(names, rules.SliceLabel) {
 			continue
 		}
-		found[n] = ListedSlice{Number: n, UpdatedAt: item.S("updatedAt"), Taken: !contains(names, rules.ReadyLabel)}
+		found[n] = ListedSlice{Number: n, UpdatedAt: item.S("updatedAt"), Taken: !contains(names, rules.ReadyLabel), Proposed: contains(names, rules.ProposedLabel)}
 	}
 	report.Issues = []ListedSlice{}
 	for _, item := range found {
 		report.Issues = append(report.Issues, item)
+	}
+	sort.Slice(report.Issues, func(i, j int) bool { return report.Issues[i].Number < report.Issues[j].Number })
+	return report
+}
+
+// ProposedSlice is one slice shared before it is ready (0.53.0): its issue, the identifiers its marker names, its title
+// (bounded) and who it is assigned to. Nothing of its draft text is given.
+type ProposedSlice struct {
+	Number    int64    `json:"number"`
+	SliceID   string   `json:"slice_id,omitzero"` // "" when its body opens with no slice marker
+	Epic      int64    `json:"epic,omitzero"`     // its epic's issue, as its marker names it
+	Title     string   `json:"title"`
+	Assignees []string `json:"assignees"` // GitHub logins: who is refining it
+	UpdatedAt string   `json:"updated_at"`
+}
+
+// ProposedList is the open proposals of a repository.
+type ProposedList struct {
+	Repository   string          `json:"repository"`
+	Issues       []ProposedSlice `json:"issues"` // nil when GitHub could not be read
+	Failure      *rules.Failure  `json:"failure"`
+	LimitReached bool            `json:"limit_reached,omitzero"`
+}
+
+// ProposedIn lists the open issues of repository that are proposals (rules.IsProposalLabels): one list call, which
+// gives each issue's assignees with it. An issue that also carries mach:ready or mach:building is not a proposal and
+// is left out; SliceList has it. The Factory reads proposals only to say what is coming and what a ready slice waits
+// for, never to build one.
+func (t *Tracker) ProposedIn(repository string) ProposedList {
+	report := ProposedList{Repository: repository}
+	if !rules.IsRepository(repository) {
+		report.Failure = &rules.Failure{Kind: "other", Reason: "the repository is not named"}
+		return report
+	}
+	out, failure := t.ghRead("issue", "list", "--repo", repository, "--label", rules.ProposedLabel, "--state", "open", "--limit", readyListLimit,
+		"--json", "number,title,labels,updatedAt,assignees,body")
+	if failure != nil {
+		report.Failure = failure
+		return report
+	}
+	arr := rules.Array([]byte(out))
+	if arr == nil && rules.Kind([]byte(out)) != '[' {
+		report.Failure = &rules.Failure{Kind: "other", Reason: "GitHub's list could not be read"}
+		return report
+	}
+	limit, _ := strconv.Atoi(readyListLimit)
+	report.LimitReached = len(arr) >= limit
+	report.Issues = []ProposedSlice{}
+	seen := map[int64]bool{}
+	for _, v := range arr {
+		item := rules.Object(v)
+		n, ok := item.Int("number")
+		if item == nil || !ok || !rules.IsIssueNumber(n) || seen[n] || !rules.IsProposalLabels(labelNames(item)) {
+			continue
+		}
+		seen[n] = true
+		p := ProposedSlice{Number: n, Title: rules.IssueTitle(item.S("title")), UpdatedAt: item.S("updatedAt")}
+		var logins []string
+		for _, a := range item.Arr("assignees") {
+			logins = append(logins, rules.Object(a).S("login"))
+		}
+		p.Assignees = rules.Logins(logins)
+		if parsed := rules.ParseSliceBody(item.S("body")); parsed != nil {
+			p.SliceID, p.Epic = parsed.SliceID, int64(parsed.Epic)
+		}
+		report.Issues = append(report.Issues, p)
 	}
 	sort.Slice(report.Issues, func(i, j int) bool { return report.Issues[i].Number < report.Issues[j].Number })
 	return report
