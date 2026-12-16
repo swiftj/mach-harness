@@ -231,8 +231,8 @@ const Diamond: React.FC<{ color: string; size?: number }> = ({ color, size = 18 
 );
 
 const PARTS: [string, string[]][] = [
-  ["Part 1: who is invited", ["FR-01", "FR-02", "FR-03", "NFR-01"]],
-  ["Part 2: what an admin can do", ["FR-04", "FR-05", "FR-06", "NFR-02"]],
+  ["Part 1: who is invited", ["FR-01", "FR-02", "FR-03", "INV-01"]],
+  ["Part 2: what an admin can do", ["FR-04", "FR-05", "FR-06", "INV-02"]],
 ];
 
 export const Size: React.FC<Props> = ({ voiceAt: v, cue }) => {
@@ -248,12 +248,12 @@ export const Size: React.FC<Props> = ({ voiceAt: v, cue }) => {
             <span style={{ fontWeight: 650, color: c.ink }}>Plan</span>
             <span>ticket <Id>14</Id> Show pending invitations, from <Id>SLICE-004</Id></span>
           </div>
-          <div style={{ fontSize: 46, fontWeight: 720, color: c.ink, marginTop: 14 }}>19 tasks, test first</div>
+          <div style={{ fontSize: 46, fontWeight: 720, color: c.ink, marginTop: 14 }}>14 tasks, test first</div>
           <div style={{ display: "flex", gap: 18, alignItems: "flex-start", marginTop: 24, padding: "20px 24px", borderRadius: 14, background: "rgba(201,154,58,.1)", border: `1.5px solid ${c.ochre}`, opacity: fade(frame, big, 12) }}>
             <div style={{ marginTop: 12 }}><Diamond color={c.ochre} /></div>
             <div style={{ fontSize: 32, lineHeight: 1.35, color: c.ink }}>
               <span style={{ fontWeight: 700 }}>Too big for one review. </span>
-              This plan touches 58 product files in 19 tasks, past this project's size for one review (40 files).
+              This plan touches 58 product files in 14 tasks, past this project's size for one review (40 files).
             </div>
           </div>
           <div style={{ fontSize: 28, fontWeight: 650, color: c.ink, marginTop: 28, opacity: fade(frame, say, 12) }}>MACH suggests splitting the slice in two</div>
@@ -321,12 +321,16 @@ export const Request: React.FC<Props> = ({ voiceAt: v, cue }) => {
           ))}
           <div style={{ display: "flex", gap: 30, marginTop: 26, opacity: fade(frame, apart, 12) }}>
             <div style={{ flex: 1, padding: "16px 22px", borderRadius: 14, background: c.cream, border: `1px solid ${c.paperLine}` }}>
+              <div style={{ ...head, fontSize: 27 }}>Contract</div>
+              <div style={{ fontSize: 23, color: c.inkMuted, marginTop: 4 }}>300 lines, to check against the spec</div>
+            </div>
+            <div style={{ flex: 1, padding: "16px 22px", borderRadius: 14, background: c.cream, border: `1px solid ${c.paperLine}` }}>
               <div style={{ ...head, fontSize: 27 }}>Tests</div>
-              <div style={{ fontSize: 24, color: c.inkMuted, marginTop: 4 }}>3,900 lines, each beside the code it proves</div>
+              <div style={{ fontSize: 23, color: c.inkMuted, marginTop: 4 }}>3,900 lines. MACH ran them: sample them</div>
             </div>
             <div style={{ flex: 1, padding: "16px 22px", borderRadius: 14, background: c.cream, border: `1px solid ${c.paperLine}` }}>
               <div style={{ ...head, fontSize: 27 }}>No need to read</div>
-              <div style={{ fontSize: 24, color: c.inkMuted, marginTop: 4 }}>The spec and MACH's records, and the API contract</div>
+              <div style={{ fontSize: 23, color: c.inkMuted, marginTop: 4 }}>The spec and MACH's records</div>
             </div>
           </div>
         </div>
@@ -439,7 +443,7 @@ export const Review: React.FC<Props> = ({ voiceAt: v, cue }) => {
 const SEATS: { name: string; whose: string; finding: string; word: "Approves" | "Advisory note" }[] = [
   { name: "Architecture", whose: "MACH", finding: "The list reads the invitations index it already has.", word: "Approves" },
   { name: "Security", whose: "MACH", finding: "Only an admin of the team can read the list.", word: "Approves" },
-  { name: "Product", whose: "MACH", finding: "Every requirement has a test that passes.", word: "Approves" },
+  { name: "Product", whose: "MACH", finding: "Every requirement has a test that can fail.", word: "Approves" },
   { name: "team-panel", whose: "Your team's skill", finding: "Name the columns as our design system does.", word: "Advisory note" },
 ];
 
