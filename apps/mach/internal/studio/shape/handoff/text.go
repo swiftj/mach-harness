@@ -138,14 +138,18 @@ func AgreedBase(revision int, spec, why, mocks *string, github string) *Base {
 // GitHubSig is what a slice issue holds, in one string to compare with a base: its marker when its text is the
 // marked one, else (text changed after its approval) the body itself.
 func GitHubSig(marker *rules.SliceBody, bodySHA *string) string {
+	stage := ""
+	if marker.Stage != "" {
+		stage = ":" + marker.Stage // 0.53.0: a proposal is never the same as the version marked ready with its text
+	}
 	if marker.Intact {
 		m := marker.MocksSHA256
 		if m == "" {
 			m = "-"
 		}
-		return fmt.Sprintf("%d:%s:%s:%s:intact", marker.Revision, marker.SpecSHA256, marker.WhySHA256, m)
+		return fmt.Sprintf("%d:%s:%s:%s:intact", marker.Revision, marker.SpecSHA256, marker.WhySHA256, m) + stage
 	}
-	return strconv.Itoa(marker.Revision) + ":edited:" + deref(bodySHA)
+	return strconv.Itoa(marker.Revision) + ":edited:" + deref(bodySHA) + stage
 }
 
 // RecordVersion is the one write of a slice version this workspace and GitHub agree on: marked ready here (on

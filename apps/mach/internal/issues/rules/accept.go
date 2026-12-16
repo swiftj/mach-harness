@@ -201,7 +201,7 @@ func deref(s *string) string {
 }
 
 // SliceTakeProblems are why Product Studio cannot open a slice issue it did not save itself.
-var SliceTakeProblems = []string{"not_ours", "shipped", "edited", "no_approval"}
+var SliceTakeProblems = []string{"not_ours", "shipped", "edited", "no_approval", "proposed"}
 
 // SliceTake is whether a slice issue can be opened as a draft in Product Studio.
 type SliceTake struct {
@@ -229,8 +229,21 @@ func SliceTakeCheck(issue Issue, comments []Comment) SliceTake {
 		t.Problem = "shipped"
 		return t
 	}
+	if parsed.Stage == StageProposed {
+		// Shared before it is ready (0.53.0): it opens as a draft, with the text it holds when that is intact.
+		t.Problem = "proposed"
+		if parsed.Intact {
+			t.Why, t.Spec = parsed.Why, parsed.Spec
+		}
+		return t
+	}
 	if !parsed.Intact {
 		t.Problem = "edited"
+		return t
+	}
+	if parsed.Stage == StageAdopted {
+		// Written before Product Studio and shipped: there was never an approval to check; it is the project's history.
+		t.Why, t.Spec = parsed.Why, parsed.Spec
 		return t
 	}
 	by := ""

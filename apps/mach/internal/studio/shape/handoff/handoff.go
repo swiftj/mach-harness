@@ -286,6 +286,7 @@ type SliceItem struct {
 	URL        string
 	BodySHA256 *string
 	Body       string
+	Assignees  []string // 0.53.0
 }
 
 // HasLabel reports whether the issue carries the label.
@@ -337,7 +338,7 @@ func SnapshotOf(found map[string][]tracker.Issue) *Snapshot {
 	for _, item := range found["mach:slice"] {
 		if marker := rules.ParseSliceBody(item.Body); marker != nil {
 			s.Slices = append(s.Slices, SliceItem{Number: item.Number, State: strings.ToLower(item.State), Labels: item.Labels, Title: item.Title,
-				Marker: marker, URL: item.URL, BodySHA256: BodyDigest(&item.Body), Body: item.Body})
+				Marker: marker, URL: item.URL, BodySHA256: BodyDigest(&item.Body), Body: item.Body, Assignees: item.Assignees})
 		}
 	}
 	for _, pair := range []struct{ label, kind string }{{"mach:project", "project"}, {"mach:epic", "epic"}} {

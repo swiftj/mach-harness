@@ -179,7 +179,7 @@ func (h *Handoff) clashes(ctx context.Context, l *Ledger, repository string, s *
 				yours = ptr("not_closed")
 				continue
 			}
-			e.Number, e.ID, e.Run, e.Saved = nil, nil, nil, nil
+			e.Number, e.ID, e.Run, e.Saved, e.Shared = nil, nil, nil, nil, nil
 			e.Lost = &Lost{Issue: item.Number, Holder: holder.Number, At: h.utcNow(), Closed: true}
 			closed = append(closed, item.Number)
 			yours = ptr("closed")
@@ -373,7 +373,10 @@ func (h *Handoff) describe(item SliceItem, found []tracker.Comment, f *tracker.F
 		}
 	}
 	row := SeenSlice{Issue: item.Number, State: item.State, StateLabel: label, Revision: m.Revision, Title: rules.ListTitle(item.Title),
-		EpicIssue: m.Epic, CommentsRead: product.KeepValue(f == nil), Times: h.times(m, found)}
+		EpicIssue: m.Epic, CommentsRead: product.KeepValue(f == nil), Times: h.times(m, found), Stage: m.Stage, Assignees: item.Assignees}
+	if m.Stage != "" {
+		row.Sig = GitHubSig(m, item.BodySHA256)
+	}
 	if f == nil {
 		row.MatchesApproval = ptr(matches)
 	}

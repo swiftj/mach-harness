@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"mach/internal/issues/rules"
 	"mach/internal/proc"
 )
 
@@ -30,15 +31,100 @@ type GH struct {
 	// Sleep waits; nil for time.Sleep. A test gives its own.
 	Sleep func(time.Duration)
 
-	gaveUp bool // further tries stop for the rest of this command once a read has used all of its tries
+	// Gap is the least time between two writes (0.53.0): GitHub's secondary rate limits ask for about a second between
+	// writes that create content. 0 for the default; MACH_GH_WRITE_GAP (seconds) replaces it.
+	Gap time.Duration
+	// Now is the clock writes are paced by; nil for time.Now. A test gives its own.
+	Now func() time.Time
+
+	gaveUp    bool // further tries stop for the rest of this command once a read has used all of its tries
+	lastWrite time.Time
 }
+
+// DefaultGap is the least time between two writes; LimitWaits the pauses before a write GitHub's secondary rate limit
+// refused is tried again, unless GitHub said how long to wait (at most maxLimitWait).
+const (
+	DefaultGap   = time.Second
+	maxLimitWait = 2 * time.Minute
+)
+
+var LimitWaits = []time.Duration{30 * time.Second, 60 * time.Second}
 
 // NewGH is the real GitHub for one command. getenv reads MACH_GH_RETRY_WAITS (comma-separated seconds; empty for no
 // further try).
 func NewGH(project string, environ []string, getenv func(string) string) *GH {
 	g := &GH{Project: project, Environ: environ, Outgoing: filepath.Join(project, ".factory", "studio", "outgoing")}
 	g.Waits = RetryWaits(getenv)
+	g.Gap = WriteGap(getenv)
 	return g
+}
+
+// WriteGap is the least time between two writes: DefaultGap, or what MACH_GH_WRITE_GAP says (seconds, at most 10).
+func WriteGap(getenv func(string) string) time.Duration {
+	if getenv == nil {
+		return DefaultGap
+	}
+	raw := strings.TrimSpace(getenv("MACH_GH_WRITE_GAP"))
+	v, err := strconv.ParseFloat(raw, 64)
+	if raw == "" || err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+		return DefaultGap
+	}
+	return time.Duration(min(max(v, 0), 10) * float64(time.Second))
+}
+
+var retryAfterRE = regexp.MustCompile(`(?i)(?:retry[- ]after|try again in)[: ]+([0-9]{1,4})\s*(?:s\b|sec|second)?`)
+
+// RetryAfter is how long GitHub asked to wait before trying again, when its answer says so; 0 when it does not.
+func RetryAfter(said string) time.Duration {
+	if m := retryAfterRE.FindStringSubmatch(said); m != nil {
+		n, _ := strconv.Atoi(m[1])
+		return min(time.Duration(n)*time.Second, maxLimitWait)
+	}
+	return 0
+}
+
+func (g *GH) sleep(d time.Duration) {
+	if d <= 0 {
+		return
+	}
+	if g.Sleep != nil {
+		g.Sleep(d)
+		return
+	}
+	time.Sleep(d)
+}
+
+func (g *GH) clock() time.Time {
+	if g.Now != nil {
+		return g.Now()
+	}
+	return time.Now()
+}
+
+// paced runs one write at least Gap after the last, and tries it again when GitHub's rate limit refused it: after the
+// wait GitHub named, else after each of LimitWaits. Any other failure is said at once.
+func (g *GH) paced(do func() (*Failure, string)) *Failure {
+	waits := append([]time.Duration{}, LimitWaits...)
+	for {
+		gap := g.Gap
+		if gap == 0 {
+			gap = DefaultGap
+		}
+		if !g.lastWrite.IsZero() {
+			g.sleep(gap - g.clock().Sub(g.lastWrite))
+		}
+		f, said := do()
+		g.lastWrite = g.clock()
+		if f == nil || f.Kind != "rate_limit" || len(waits) == 0 {
+			return f
+		}
+		wait := RetryAfter(said)
+		if wait == 0 {
+			wait = waits[0]
+		}
+		waits = waits[1:]
+		g.sleep(wait)
+	}
 }
 
 // RetryWaits is the pauses before each further try of a read: 2 and 6 seconds, or what MACH_GH_RETRY_WAITS says.
@@ -72,7 +158,7 @@ func RetryWaits(getenv func(string) string) []time.Duration {
 const (
 	ghTimeout  = 2 * time.Minute
 	slowTry    = 5 * time.Second
-	issueField = "number,title,state,labels,body,url"
+	issueField = "number,title,state,labels,body,url,assignees"
 )
 
 var apiHeaders = []string{"-H", "Accept: application/vnd.github+json", "-H", "X-GitHub-Api-Version: 2022-11-28"}
@@ -168,16 +254,18 @@ func (g *GH) write(ctx context.Context, args ...string) *Failure {
 	if !g.Installed() {
 		return NoGH()
 	}
-	res, err := g.run(ctx, args...)
-	if err != nil {
-		return NoGH()
-	}
-	if !res.OK() {
-		f := Classify(res.Code, res.Stdout, res.Stderr)
-		f.NotFound = strings.Contains(strings.ToLower(res.Stderr+res.Stdout), "not found")
-		return f
-	}
-	return nil
+	return g.paced(func() (*Failure, string) {
+		res, err := g.run(ctx, args...)
+		if err != nil {
+			return NoGH(), ""
+		}
+		if !res.OK() {
+			f := Classify(res.Code, res.Stdout, res.Stderr)
+			f.NotFound = strings.Contains(strings.ToLower(res.Stderr+res.Stdout), "not found")
+			return f, res.Stderr + "\n" + res.Stdout
+		}
+		return nil, ""
+	})
 }
 
 // withBody writes text to a file in Outgoing for gh to read, and removes it afterwards.
@@ -253,6 +341,9 @@ type ghIssue struct {
 		Login string `json:"login"`
 	} `json:"author"`
 	UpdatedAt string `json:"updatedAt"`
+	Assignees []struct {
+		Login string `json:"login"`
+	} `json:"assignees"`
 }
 
 func (i ghIssue) issue() Issue {
@@ -265,6 +356,11 @@ func (i ghIssue) issue() Issue {
 	}
 	if i.Author != nil {
 		found.Author = i.Author.Login
+	}
+	for _, a := range i.Assignees {
+		if loginRE.MatchString(a.Login) {
+			found.Assignees = append(found.Assignees, a.Login)
+		}
 	}
 	return found
 }
@@ -421,12 +517,19 @@ func (g *GH) Create(ctx context.Context, repository, title, body string, labels 
 		for _, name := range labels {
 			args = append(args, "--label", name)
 		}
-		res, err := g.run(ctx, args...)
-		if err != nil {
-			return NoGH()
-		}
-		if !res.OK() {
-			return Classify(res.Code, res.Stdout, res.Stderr)
+		var res proc.Result
+		if f := g.paced(func() (*Failure, string) {
+			var err error
+			res, err = g.run(ctx, args...)
+			if err != nil {
+				return NoGH(), ""
+			}
+			if !res.OK() {
+				return Classify(res.Code, res.Stdout, res.Stderr), res.Stderr + "\n" + res.Stdout
+			}
+			return nil, ""
+		}); f != nil {
+			return f
 		}
 		url := ""
 		lines := strings.Split(res.Stdout, "\n")
@@ -509,4 +612,12 @@ func (g *GH) PlaceSubIssue(ctx context.Context, repository string, number int, c
 	args := append(append([]string{"api", "--method", "PATCH"}, apiHeaders...), fmt.Sprintf("repos/%s/issues/%d/sub_issues/priority", repository, number),
 		"-F", fmt.Sprintf("sub_issue_id=%d", child))
 	return g.write(ctx, append(args, where...)...)
+}
+
+func (g *GH) Assign(ctx context.Context, repository string, number int, add, remove []string) *Failure {
+	args, err := rules.AssignArgs(repository, number, add, remove)
+	if err != nil {
+		return other(err.Error())
+	}
+	return g.write(ctx, args...)
 }

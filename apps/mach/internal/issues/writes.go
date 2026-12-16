@@ -689,3 +689,19 @@ func (t *Tracker) EpicView(number int64, repository, epicID, commit, view string
 }
 
 func toLower(s string) string { return strings.ToLower(s) }
+
+// Assign sets who issue number is assigned to on the origin repository: done, or pending with the failure's kind
+// (gh's own words are never relayed).
+func (t *Tracker) Assign(number int, repository string, add, remove []string) (string, string, error) {
+	args, err := rules.AssignArgs(repository, number, add, remove)
+	if err != nil {
+		return "", "", refusal.New("bad-assignment", "The assignment cannot be written: "+err.Error()+".").Then("Name the issue and GitHub logins.")
+	}
+	if err := t.onOrigin(repository, "An assignment"); err != nil {
+		return "", "", err
+	}
+	if _, err := t.gh(args...); err != nil {
+		return "pending", kindOf(err), nil
+	}
+	return "done", "", nil
+}

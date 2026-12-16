@@ -313,3 +313,26 @@ func TestDependencyOnAnotherSliceNamesNoFailure(t *testing.T) {
 		t.Errorf("%v %+v", errorRules(findings), m.ExternalDependencies)
 	}
 }
+
+// 0.53.0: an Out of scope item reserving an ID another spec reserved for something else, or one a slice on GitHub holds
+// for something else, is said at once, naming the next free number; it stays a warning, as the reserved-id check is.
+func TestAReservationThatClashesNamesTheNextFreeNumber(t *testing.T) {
+	t.Parallel()
+	text, id := fixture(t), "SLICE-002" // the fixture defers "Inviting many teammates at once from a file" to it
+	findings := Validate(text, fixtureName, Options{Held: map[string]string{id: "Billing by the seat"}, NextFree: "SLICE-090"})
+	found := false
+	for _, f := range findings {
+		if f.Rule == "reserved-id" && f.Severity == "warning" && strings.Contains(f.Message, "already held on GitHub") && strings.Contains(f.Message, "SLICE-090") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("not said: %+v", findings)
+	}
+	other := "### Out of scope\n\n- Billing by the seat (Deferred to " + id + ")\n"
+	for _, f := range Validate(text, fixtureName, Options{Others: map[string]string{"SLICE-007-billing.md": other}, NextFree: "SLICE-090"}) {
+		if f.Rule == "reserved-id" && f.Line != 0 && !strings.Contains(f.Message, "The next free number is SLICE-090.") {
+			t.Errorf("the next free number is not named: %s", f.Message)
+		}
+	}
+}
