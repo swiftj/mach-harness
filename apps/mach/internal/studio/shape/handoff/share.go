@@ -399,6 +399,15 @@ func (h *Handoff) Unshare(ctx context.Context, sliceID, byWhat string) (int, err
 	err := h.Exclusive(func() error {
 		l := h.Load()
 		e := l.Slices[sliceID]
+		if e != nil && e.Shared == nil && (deref(e.Saved) == "github" || deref(e.Saved) == "folder") {
+			// Marked ready: on the builders' list, not shared as a draft. Taking it back is slice reopen.
+			return refusal.Newf("ready-not-shared", "%s is marked ready for the builders, not shared as a draft, so unshare does not apply. Nothing was changed.", sliceID).
+				Then(h.say(fmt.Sprintf("To take it off the builders' list, reopen it (slice reopen %s).", sliceID), "To take it off the builders' list, reopen it."))
+		}
+		if e != nil && e.Shared == nil && e.Number != nil {
+			return refusal.Newf("not-a-proposal", "%s's issue on GitHub (#%d) is from when it was marked ready, not a shared draft, so unshare does not apply. "+
+				"Nothing was changed.", sliceID, *e.Number).Then("Nothing needs doing.")
+		}
 		if e == nil || e.Shared == nil || e.Number == nil {
 			return refusal.Newf("not-shared", "%s is only on this computer, so there is nothing to take off GitHub.", sliceID).
 				Then("Nothing needs doing.")

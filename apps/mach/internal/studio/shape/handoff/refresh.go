@@ -378,7 +378,9 @@ func (h *Handoff) describe(item SliceItem, found []tracker.Comment, f *tracker.F
 		row.Sig = GitHubSig(m, item.BodySHA256)
 	}
 	if f == nil {
-		row.MatchesApproval = ptr(matches)
+		if m.Stage == "" { // 0.53.0: a shared draft or an adopted slice has no approval to match
+			row.MatchesApproval = ptr(matches)
+		}
 	}
 	if approved != nil {
 		row.ApprovedBy = ptr(approved.By)

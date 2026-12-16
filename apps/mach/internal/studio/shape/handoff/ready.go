@@ -100,7 +100,8 @@ func ownIssue(l *Ledger, sliceID string, s *Snapshot, specSHA, whySHA string) (*
 	var others []int
 	for i := range candidates {
 		n := candidates[i].Number
-		if (own == nil || n != own.Number) && !slices.Contains(e.Shipped, n) && (e.Number == nil || n != *e.Number) {
+		withdrawn := candidates[i].Marker.Stage == rules.StageProposed && candidates[i].State == "closed" // holds no number (0.53.0)
+		if (own == nil || n != own.Number) && !slices.Contains(e.Shipped, n) && (e.Number == nil || n != *e.Number) && !withdrawn {
 			others = append(others, n)
 		}
 	}
