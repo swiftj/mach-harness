@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"mach/internal/adr"
+	"mach/internal/config"
 	"mach/internal/factory/decide/explain"
 	"mach/internal/factory/decide/loose"
 	"mach/internal/factory/decide/timing"
@@ -585,9 +586,15 @@ func (l *lister) stuck(t *work.Ticket, state string, report *explain.Report, fac
 			if facts.CannotDriveSeen != "" {
 				summary += " What MACH saw: " + facts.CannotDriveSeen
 			}
+			if here.S("sign_in") != "" && l.signInUnset() {
+				// The verify station recorded that signing in is what stopped it while the project had not said how. The
+				// words are MACH's own, made here, never read from the ticket's files.
+				facts.CannotDriveSignIn = config.SignInUnsetWords()
+				summary += " " + facts.CannotDriveSignIn
+			}
 			facts.Summary = summary + " Nothing showed the build failing. If the explanation holds, put that right and choose Verify again: the same " +
 				"build is verified from the start and no round is used. If it does not hold, Verify again still costs no round. If the build itself " +
-				"must change, carry it on with a fix instead."
+				"must change, carry it on with a fix instead. For a check only the live platform can show, mark it proven after release."
 		}
 	}
 	if cannot := t.CannotCarryOn(); cannot == "" {

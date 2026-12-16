@@ -71,6 +71,7 @@ type StartDetail struct {
 	ProvenByTests   *TestsProof       `json:"proven_by_tests,omitzero"`
 	App             map[string]any    `json:"app,omitzero"`
 	DriverTools     map[string]any    `json:"driver_tools,omitzero"`
+	SignIn          *SignInBrief      `json:"sign_in,omitzero"`
 	MaxTries        int               `json:"max_tries"`
 	Next            string            `json:"next"`
 	Rest            store.Rest        `json:"-"`
@@ -253,6 +254,7 @@ func (v *vt) start() (any, error) {
 			return nil, err
 		}
 		detail.DriverTools = tools
+		detail.SignIn = v.signInBrief()
 	}
 	detail.Next = v.nextStep(mode, check)
 	if err := store.Write(v.t.Path(StartFile), &detail); err != nil {
@@ -314,6 +316,9 @@ func (v *vt) startSummary(d *StartDetail, targets []Target, suite Suite, inForce
 	}
 	if len(d.Required) > 0 {
 		lines = append(lines, "Required evidence: "+strings.Join(d.Required, "; ")+".")
+	}
+	if d.SignIn != nil && d.SignIn.Set {
+		lines = append(lines, "Signing in: "+d.SignIn.Said)
 	}
 	if d.CaptureInstead != "" {
 		lines = append(lines, d.CaptureInstead)

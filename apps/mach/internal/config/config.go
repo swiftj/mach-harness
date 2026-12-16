@@ -222,8 +222,11 @@ type Verify struct {
 	// cannot use.
 	Neighbours jsontext.Value `json:"neighbours,omitzero"`
 	// NeighboursEveryRisk: verify.neighbours applies at every risk, even when it is 2.
-	NeighboursEveryRisk bool       `json:"neighbours_every_risk"`
-	Rest                store.Rest `json:"-"`
+	NeighboursEveryRisk bool `json:"neighbours_every_risk"`
+	// SignIn is how a check signs in when the app is run for verification (0.53.0), in the project's own words. MACH
+	// hands it to the verifier and signs in to nothing itself. nil (null in the file): the project has not said.
+	SignIn *SignIn    `json:"sign_in"`
+	Rest   store.Rest `json:"-"`
 }
 
 type Audit struct {

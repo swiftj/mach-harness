@@ -24,4 +24,8 @@ Each station runs as its own agent with its own context, model tier and permissi
 - Every agent is given the ticket's goal ancestry from `intent.md`, so a small task is always done in view of what it serves.
 - Agents load tool descriptions and reference files only when they need them, to keep their context small.
 
+## Signing in for verification
+
+The verify station drives the built app to prove a slice's checks. When a check needs a signed-in user, the project says how a check signs in in `verify.sign_in` in `.factory/config.json`: its `kind` (`none`, `stand-in` for a local stand-in sign-in used only when the app runs for verification, or `test-accounts`), `how` (one or two sentences: the route or command that signs a test user in), `env` (the names of the settings it needs, never their values) and `users` (test identities, each with a name and a role). MACH gives this to the verifier and signs in to nothing itself; a password or key stays in the environment of the session MACH runs in. Without it, checks that need a signed-in user cannot be driven and stop for a person, who is told what to add.
+
 `.factory/bin/mach installed` shows which skills are installed in this project.

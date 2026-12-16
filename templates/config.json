@@ -39,7 +39,8 @@
   },
   "verify": {
     "screen_evidence": "prefer",
-    "max_tries": 3
+    "max_tries": 3,
+    "sign_in": null
   },
   "audit": {
     "gold": 90,

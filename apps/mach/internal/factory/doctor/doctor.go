@@ -99,6 +99,7 @@ func Diagnose(ctx context.Context, in Input, n Needs, opts Options) *Report {
 	add("commands.caches", "Project commands and caches", s.checkSlowCommands)
 	add("tests.slow", "Slow test files", s.checkSlowTests)
 	add("screen", "Screenshots in verification", func() []Row { return s.checkScreen(ctx) })
+	add("verify.sign_in", "Signing in for verification", s.checkSignIn)
 	add("hosts", "MACH's apps", s.checkHosts)
 	add("remote", "Git remote", s.checkRemote)
 	add("requests", "Requests", s.checkRequests)

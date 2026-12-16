@@ -45,11 +45,18 @@ func (s *station) cannotDrive() verb {
 // settingsSeen is which setting names these texts mention are set where MACH starts the app, and which are not: names
 // only, never a value. The app gets the session's environment, then MACH's additions, then the recipe's env.
 func (v *vt) settingsSeen(texts ...string) Seen {
-	names := map[string]bool{}
+	var names []string
 	for _, t := range texts {
-		for _, n := range settingNameRE.FindAllString(t, -1) {
-			names[n] = true
-		}
+		names = append(names, settingNameRE.FindAllString(t, -1)...)
+	}
+	return v.namesSeen(names)
+}
+
+// namesSeen is which of these setting names are set where MACH starts the app, and which are not: names only.
+func (v *vt) namesSeen(list []string) Seen {
+	names := map[string]bool{}
+	for _, n := range list {
+		names[n] = true
 	}
 	env, _ := v.env.For(v.work, nil)
 	set := map[string]string{}
@@ -102,7 +109,11 @@ func cannotDriveWords(r *CannotDrive) string {
 		}
 		s += " It tried: " + strings.Join(parts, " ")
 	}
-	return s + " What MACH saw: " + seenWords(r.Seen)
+	s += " What MACH saw: " + seenWords(r.Seen)
+	if r.SignIn != "" {
+		s += "\n" + r.SignIn
+	}
+	return s
 }
 
 func (v *vt) cannotDrive(f *cannotFlags) (any, error) {
@@ -168,7 +179,7 @@ func (v *vt) cannotDrive(f *cannotFlags) (any, error) {
 		l := appLog
 		seen.AppLog = &l
 	}
-	v.res.CannotDrive = &CannotDrive{Why: why, At: at, Checks: open, Tried: tried, Seen: seen}
+	v.res.CannotDrive = &CannotDrive{Why: why, At: at, Checks: open, Tried: tried, Seen: seen, SignIn: v.signInNote(why, tried, open)}
 	if err := v.save(); err != nil {
 		return nil, err
 	}
@@ -187,6 +198,9 @@ func (v *vt) cannotDrive(f *cannotFlags) (any, error) {
 		}
 	}
 	out := fields{"status": "RECORDED", "ticket_id": v.t.ID, "unproven": open, "why": why, "tried": tried, "mach_saw": seenWords(seen)}
+	if v.res.CannotDrive.SignIn != "" {
+		out["sign_in"] = v.res.CannotDrive.SignIn
+	}
 	if len(namedAndSet) > 0 {
 		out["check_your_words"] = strings.Join(namedAndSet, ", ") + " is set where MACH starts the app. If your sentence says the app does not get it, " +
 			"that is wrong: find what really stopped the app and run cannot-drive again with it. The later sentence replaces this one."
