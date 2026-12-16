@@ -31,3 +31,7 @@ npm run render:team
 `scripts/sync.mjs` records which clips and narration exist and how long each is (`src/assets.json`); run it after any capture or new narration. It and the captures use the machine's `ffmpeg` and `ffprobe` where there are any, and otherwise the copies Remotion ships (`scripts/ffmpeg.mjs`; `npx remotion ffmpeg` runs the same one). A scene whose clip or narration is missing still previews, with a placeholder and fallback line lengths. The narration and music must be generated again before a render, since they are not in the repository. Nothing here starts a Factory or a real `claude`.
 
 Remotion is free for individuals and for companies of up to three people; a larger company needs its licence.
+
+## The name, spoken
+
+MACH is said like the verb "mock". A generated voice does not know that, so the fourth film's narration text spells the name "Mock" for the voice (`src/team/narration.ts`, `spoken`), on the model named there (`MODEL`). What is on screen is always "MACH". Its narration is generated one line at a time and joined with 1.2 seconds between lines, which is where its cue sheet comes from.

@@ -18,4 +18,16 @@ export const NARRATION = [
 
 export const VOICE = { NARRATOR: "c6SfcYrb2t09NHXiT80T" };
 
-export const SCRIPT = NARRATION.map(([, text]) => `NARRATOR: ${text}`).join("\n");
+/** The ElevenLabs model the narration is generated on. The same voice on another model sounds different. */
+export const MODEL = "eleven_v3";
+
+/**
+ * MACH is said like the verb "mock". A generated voice reads "MACH" its own way (the first take said a breathy
+ * "Mahh"), so the text sent to the voice spells the name as it is said. What is on screen stays "MACH".
+ */
+export const spoken = (text: string) => text.replaceAll("MACH", "Mock");
+
+/** What the voice is given: each line on its own, so every scene has an exact cue. */
+export const SPOKEN = NARRATION.map(([id, text]) => [id, spoken(text)] as const);
+
+export const SCRIPT = SPOKEN.map(([, text]) => `NARRATOR: ${text}`).join("\n");
