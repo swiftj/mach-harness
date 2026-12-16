@@ -328,3 +328,82 @@ func TestASharePartWayIsFinishedBySharingAgain(t *testing.T) {
 		t.Fatalf("finished: %v; %v", done, gh.Writes)
 	}
 }
+
+// TestASharedDraftIsNotChangedOnGitHubAfterARefresh: a shared draft has no approval, so a refresh never marks it as
+// changed on GitHub after its approval, on the sharer's side or a teammate's; one a teammate changed is
+// newer_elsewhere instead.
+func TestASharedDraftIsNotChangedOnGitHubAfterARefresh(t *testing.T) {
+	t.Parallel()
+	gh := tracker.NewFake("acme/app", "pm-one")
+	author := planned(t, gh)
+	ok(t, author, "share")
+	ok(t, author, "refresh")
+	gh.Login = "pm-two"
+	mate := studioWith(t, gh)
+	mate.Git("remote", "add", "origin", "https://github.com/acme/app.git")
+	ok(t, mate, "refresh")
+	for _, p := range []*testkit.Project{author, mate} {
+		for _, id := range []string{"SLICE-001", "SLICE-002"} {
+			row := sharedRow(t, ok(t, p, "status"), id)
+			if at(row, "github", "changed_on_github") != false || at(row, "github", "newer_elsewhere") != false {
+				t.Fatalf("%s: %v", id, row["github"])
+			}
+		}
+	}
+	path := ".factory/studio/draft/specs/slices/SLICE-001-invite-a-teammate.md"
+	mate.Write(path, strings.Replace(mate.Read(path), "## Assumptions\n\n", "## Assumptions\n\n- Invitations reach a shared inbox; found in docs/inbox.md.\n", 1))
+	ok(t, mate, "share", "SLICE-001")
+	author.Write(path, strings.Replace(author.Read(path), "## Assumptions\n\n", "## Assumptions\n\n- Admins invite; found in docs/roles.md.\n", 1))
+	gh.Login = "pm-one"
+	ok(t, author, "refresh")
+	if row := sharedRow(t, ok(t, author, "status"), "SLICE-001"); at(row, "github", "changed_on_github") != false || at(row, "github", "newer_elsewhere") != true {
+		t.Fatalf("changed by the teammate: %v", row["github"])
+	}
+}
+
+// TestAWithdrawnDraftKeepsItsNumber: once the person who shared a draft takes it off GitHub, the teammate's copy is
+// withdrawn, never number_taken by its own closed issue, no renumbering is offered, and it is marked ready under its
+// own number.
+func TestAWithdrawnDraftKeepsItsNumber(t *testing.T) {
+	t.Parallel()
+	gh := tracker.NewFake("acme/app", "pm-one")
+	author := planned(t, gh)
+	ok(t, author, "share", "--epic", "EPIC-001")
+	gh.Login = "pm-two"
+	mate := studioWith(t, gh)
+	mate.Git("remote", "add", "origin", "https://github.com/acme/app.git")
+	ok(t, mate, "refresh")
+	gh.Login = "pm-one"
+	ok(t, author, "unshare", "SLICE-001")
+	gh.Login = "pm-two"
+	ok(t, mate, "refresh")
+	status := ok(t, mate, "status")
+	row := sharedRow(t, status, "SLICE-001")
+	if at(row, "github", "number_taken") != false || at(row, "shared", "withdrawn") == nil {
+		t.Fatalf("withdrawn: %v", row["github"])
+	}
+	for _, a := range status["next_actions"].([]any) {
+		if k := at(a, "kind"); k == "renumber_slice" {
+			t.Fatalf("renumbering offered: %v", a)
+		}
+	}
+	ready := ok(t, mate, "slice", "ready", "SLICE-001")
+	if ready["renumbered"] != nil || at(ready, "slice", "slice_id") != "SLICE-001" {
+		t.Fatalf("ready: %v", ready)
+	}
+}
+
+// TestUnshareOnAReadySliceChangesNothing: a slice marked ready is on the builders' list, not shared; unshare refuses and
+// names slice reopen.
+func TestUnshareOnAReadySliceChangesNothing(t *testing.T) {
+	t.Parallel()
+	gh := tracker.NewFake("acme/app", "pm-one")
+	p := planned(t, gh)
+	ready := ok(t, p, "slice", "ready", "SLICE-001")
+	before := len(gh.Writes)
+	msg, next := p.Mach("studio", "unshare", "SLICE-001").Refused("ready-not-shared")
+	if !strings.Contains(msg, "is marked ready for the builders") || !strings.Contains(next, "slice reopen SLICE-001") || len(gh.Writes) != before ||
+		gh.Issue(int(ready["issue"].(float64))).State != "open" {
+		t.Fatalf("refusal: %s / %s", msg, next)
+	}
+}

@@ -103,7 +103,7 @@ func (l *Ledger) SliceView(sliceID string, work *LocalSlice) SliceView {
 	for i, row := range l.Seen.Slices[sliceID] {
 		if e.Number != nil && row.Issue == *e.Number {
 			current = &l.Seen.Slices[sliceID][i]
-		} else if !slices.Contains(e.Shipped, row.Issue) {
+		} else if !slices.Contains(e.Shipped, row.Issue) && !withdrawnDraft(row) {
 			others = append(others, row.Issue)
 		}
 	}
@@ -130,7 +130,9 @@ func (l *Ledger) SliceView(sliceID string, work *LocalSlice) SliceView {
 	v.ApprovedByYou = e.ReadyAt != nil && (e.TakenAt == nil || *e.ReadyAt >= *e.TakenAt)
 	if current != nil {
 		v.StateLabel = current.StateLabel
-		v.ChangedOnGitHub = current.MatchesApproval != nil && !*current.MatchesApproval
+		// Changed after its approval: a ready slice only. A shared draft has no approval; one that differs from what
+		// this workspace shared or took is newer_elsewhere instead (0.53.0).
+		v.ChangedOnGitHub = current.Stage == "" && current.MatchesApproval != nil && !*current.MatchesApproval
 		runRevision := 0
 		if e.Run != nil {
 			runRevision = e.Run.Revision
@@ -365,3 +367,7 @@ func (l *Ledger) EpicSameMoment(epicID string) *Moment {
 	}
 	return l.moment(lost)
 }
+
+// withdrawnDraft reports a shared draft taken off GitHub (0.53.0): a closed proposal holds no number, so it never
+// counts as another slice holding this one's.
+func withdrawnDraft(row SeenSlice) bool { return row.Stage == "proposed" && row.State == "closed" }
