@@ -25,7 +25,6 @@ import {
   mineByEpic,
   notSharedLine,
   nothingToShare,
-  pillsGithub,
   previewCounts,
   reservedByWords,
   shareArgs,
@@ -166,11 +165,15 @@ test("GitHub not taking an assignment is MACH's sentence, kept beside the slice"
 });
 
 test("a shared draft never reads as changed on GitHub after an approval it never had", () => {
-  const draft = slice("SLICE-002").github;
-  assert.equal(draft.changed_on_github, true, "MACH 0.53.0 sets it on a shared draft after a refresh");
-  assert.equal(pillsGithub(draft).changed_on_github, false);
-  const approved = fixture("status.after-reopen").slices.find((s) => s.github.changed_on_github);
-  if (approved) assert.equal(pillsGithub(approved.github), approved.github, "an approved slice keeps MACH's mark");
+  // MACH's own answer says so: only a slice marked ready can have changed after its approval.
+  for (const id of ["SLICE-002", "SLICE-003", "SLICE-004"]) assert.equal(slice(id).github.changed_on_github, false, id);
+});
+
+test("a draft its author took back keeps its number and is offered no renumbering", () => {
+  const withdrawn = slice("SLICE-005");
+  assert.ok(withdrawn.github.shared?.withdrawn, "MACH says it was withdrawn");
+  assert.notEqual(withdrawn.github.number_taken, true);
+  assert.equal((fixture("status.shared-plan").next_actions ?? []).some((a) => a.action === "renumber_slice"), false);
 });
 
 /* ── Sharing ───────────────────────────────────────────────────────────── */

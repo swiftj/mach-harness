@@ -175,16 +175,6 @@ export function withdrawnWords(sliceId: string, withdrawn: NonNullable<NonNullab
     : "The person who shared this draft took it off GitHub. Your copy stays here, only on this computer.";
 }
 
-/**
- * The slice's GitHub record as its pills should read it. A shared draft has never been approved, so MACH's
- * `changed_on_github` ("changed on GitHub after you approved it") cannot apply to it: MACH 0.53.0 sets it on every shared
- * draft after a refresh, and it is left out here until MACH stops doing so.
- */
-export function pillsGithub(github: SliceGithub): SliceGithub {
-  if (isSharedDraft(github) && !github.approved_by && github.changed_on_github) return { ...github, changed_on_github: false };
-  return github;
-}
-
 /* ── Sharing ───────────────────────────────────────────────────────────── */
 
 /** What one act of sharing covers: the whole plan, one epic or one slice. */

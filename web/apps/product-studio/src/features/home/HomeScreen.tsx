@@ -73,7 +73,6 @@ import {
   epicSharing,
   mineByEpic,
   notSharedLine,
-  pillsGithub,
   sliceSharing,
   type ShareScope,
 } from "./sharing";
@@ -422,7 +421,7 @@ function Notices({ status, refresh, refreshError, onRetry }: { status: Status; r
   const waiting: ReactNode[] = [];
   const named = (slice: Status["slices"][number]) => <span className="font-semibold">{slice.title}</span>;
   for (const slice of status.slices) {
-    if (pillsGithub(slice.github).changed_on_github)
+    if (slice.github.changed_on_github)
       waiting.push(
         <li key={`c-${slice.slice_id}`}>
           {named(slice)} was changed on GitHub after {approverWords(slice.github)} approved it: the builders will not take it until it is marked ready again.
@@ -691,7 +690,7 @@ function SliceRow({ slice, status, children }: { slice: StatusSliceRow; status: 
       </div>
       <SliceStatusPill status={slice.status} size="sm" />
       <SharedPills pills={sharing.pills} />
-      <SliceGithubPills github={pillsGithub(slice.github)} size="sm" />
+      <SliceGithubPills github={slice.github} size="sm" />
       {slice.github.issue ? <IssueLink number={slice.github.issue} url={slice.github.url} /> : null}
       {interview ? (
         <Button size="sm" variant={current ? "secondary" : "ghost"} asChild>

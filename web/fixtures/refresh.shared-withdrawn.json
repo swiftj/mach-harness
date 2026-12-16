@@ -6,7 +6,7 @@
       "repository": "acme/team-space",
       "refreshed": true,
       "problem": null,
-      "refreshed_at": "2026-12-16T19:03:28Z",
+      "refreshed_at": "2026-12-16T19:17:03Z",
       "form": "sub_issues",
       "project_issue": 1,
       "project_url": "https://github.com/acme/team-space/issues/1",
@@ -71,7 +71,7 @@
           "approved_by_you": false,
           "state_label": null,
           "revision": null,
-          "changed_on_github": true,
+          "changed_on_github": false,
           "newer_elsewhere": false,
           "number_taken": false,
           "same_moment": null,
@@ -89,7 +89,7 @@
           "shared": {
             "issue": 4,
             "url": "https://github.com/acme/team-space/issues/4",
-            "at": "2026-12-16T19:03:15Z",
+            "at": "2026-12-16T19:16:50Z",
             "by_you": true,
             "stage": "proposed",
             "digest": "0308652d3dc150759a44d34c8b4bd9d982c5b9671cf460f0020287815dd8bc62",
@@ -106,7 +106,7 @@
               "state_label": null,
               "revision": 1,
               "title": "Remove a teammate",
-              "matches_approval": false,
+              "matches_approval": null,
               "approved_by": null,
               "question": null
             }
@@ -124,7 +124,7 @@
           "approved_by_you": false,
           "state_label": null,
           "revision": null,
-          "changed_on_github": true,
+          "changed_on_github": false,
           "newer_elsewhere": false,
           "number_taken": false,
           "same_moment": null,
@@ -142,7 +142,7 @@
           "shared": {
             "issue": 5,
             "url": "https://github.com/acme/team-space/issues/5",
-            "at": "2026-12-16T19:03:17Z",
+            "at": "2026-12-16T19:16:52Z",
             "by_you": true,
             "stage": "proposed",
             "digest": "1452dc140a74bbb526c53fdfb74985fd15905c153157ebf3361bb8af6f40976b",
@@ -153,7 +153,7 @@
           "assigned_to": "ben-pm",
           "assignment": {
             "to": "ben-pm",
-            "at": "2026-12-16T19:03:21Z",
+            "at": "2026-12-16T19:16:56Z",
             "on_github": true,
             "problem": null
           },
@@ -164,7 +164,7 @@
               "state_label": null,
               "revision": 1,
               "title": "Invite by link",
-              "matches_approval": false,
+              "matches_approval": null,
               "approved_by": null,
               "question": null
             }
@@ -182,7 +182,7 @@
           "approved_by_you": false,
           "state_label": null,
           "revision": null,
-          "changed_on_github": true,
+          "changed_on_github": false,
           "newer_elsewhere": false,
           "number_taken": false,
           "same_moment": null,
@@ -200,7 +200,7 @@
           "shared": {
             "issue": 6,
             "url": "https://github.com/acme/team-space/issues/6",
-            "at": "2026-12-16T19:03:20Z",
+            "at": "2026-12-16T19:16:55Z",
             "by_you": true,
             "stage": "proposed",
             "digest": "d69bf19a8da8d820f0b0325f3b88b6044660ad6dad5eb04c9814e5fb958863e8",
@@ -211,7 +211,7 @@
           "assigned_to": "ada-pm",
           "assignment": {
             "to": "ada-pm",
-            "at": "2026-12-16T19:03:21Z",
+            "at": "2026-12-16T19:16:56Z",
             "on_github": true,
             "problem": null
           },
@@ -222,7 +222,7 @@
               "state_label": null,
               "revision": 1,
               "title": "Show pending invitations",
-              "matches_approval": false,
+              "matches_approval": null,
               "approved_by": null,
               "question": null
             }
@@ -242,7 +242,7 @@
           "revision": null,
           "changed_on_github": false,
           "newer_elsewhere": false,
-          "number_taken": true,
+          "number_taken": false,
           "same_moment": null,
           "question": null,
           "question_note": null,
@@ -258,14 +258,14 @@
           "shared": {
             "issue": null,
             "url": null,
-            "at": "2026-12-16T19:03:25Z",
+            "at": "2026-12-16T19:17:00Z",
             "by_you": false,
             "stage": "proposed",
             "digest": "c858a5406c42d7b6148f5912b284056f2da0eebc8b20a93d8f0936de49c7f28f",
             "revision": 1,
             "unshared_changes": false,
             "withdrawn": {
-              "at": "2026-12-16T19:03:27Z",
+              "at": "2026-12-16T19:17:02Z",
               "issue": 7,
               "by_you": false,
               "changed_here": false
@@ -280,7 +280,7 @@
               "state_label": null,
               "revision": 1,
               "title": "Resend an invitation",
-              "matches_approval": false,
+              "matches_approval": null,
               "approved_by": null,
               "question": null
             }
@@ -337,7 +337,7 @@
             "SLICE-004",
             "SLICE-005"
           ],
-          "github_read_at": "2026-12-16T19:03:28Z",
+          "github_read_at": "2026-12-16T19:17:03Z",
           "matches_github": true,
           "unfinished": false,
           "taken_from_github": false,
@@ -379,7 +379,7 @@
           "revision": null,
           "approved": null,
           "approved_by": null,
-          "read_at": "2026-12-16T19:03:28Z"
+          "read_at": "2026-12-16T19:17:03Z"
         },
         "newer_elsewhere": false,
         "changed_on_github": false
@@ -450,7 +450,7 @@
     "requests": {
       "repository": "acme/team-space",
       "refreshed": true,
-      "refreshed_at": "2026-12-16T19:03:28Z",
+      "refreshed_at": "2026-12-16T19:17:02Z",
       "problem": null,
       "truncated": false,
       "truncated_note": null,

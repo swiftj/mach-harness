@@ -82,22 +82,15 @@
     "github": {
       "connected": true,
       "form": "sub_issues",
-      "last_read": "2026-12-16T19:03:28Z",
+      "last_read": "2026-12-16T19:17:03Z",
       "repository": "acme/team-space"
     },
-    "last_refreshed": "2026-12-16T19:03:28Z",
+    "last_refreshed": "2026-12-16T19:17:03Z",
     "mine": {
       "login": "ada-pm",
       "note": "1 slice is assigned to you (ada-pm)."
     },
     "next_actions": [
-      {
-        "kind": "renumber_slice",
-        "target": "SLICE-005",
-        "title": "Mark SLICE-005 ready",
-        "reason": "Another slice on GitHub already has the number of Resend an invitation. Marking it ready gives it the next free number.",
-        "related": []
-      },
       {
         "kind": "continue_interview",
         "target": "SLICE-002",
@@ -204,7 +197,7 @@
           "SLICE-004",
           "SLICE-005"
         ],
-        "github_read_at": "2026-12-16T19:03:28Z",
+        "github_read_at": "2026-12-16T19:17:03Z",
         "matches_github": true,
         "unfinished": false,
         "taken_from_github": false,
@@ -251,7 +244,7 @@
       "url": "https://github.com/acme/team-space/issues/1",
       "name": "Team Space",
       "readable": true,
-      "read_at": "2026-12-16T19:03:28Z"
+      "read_at": "2026-12-16T19:17:03Z"
     },
     "same_id_twice": [],
     "saved": {
@@ -275,7 +268,7 @@
           "approved_by_you": false,
           "state_label": null,
           "revision": null,
-          "changed_on_github": true,
+          "changed_on_github": false,
           "newer_elsewhere": false,
           "number_taken": false,
           "same_moment": null,
@@ -293,7 +286,7 @@
           "shared": {
             "issue": 6,
             "url": "https://github.com/acme/team-space/issues/6",
-            "at": "2026-12-16T19:03:20Z",
+            "at": "2026-12-16T19:16:55Z",
             "by_you": true,
             "stage": "proposed",
             "digest": "d69bf19a8da8d820f0b0325f3b88b6044660ad6dad5eb04c9814e5fb958863e8",
@@ -304,7 +297,7 @@
           "assigned_to": "ada-pm",
           "assignment": {
             "to": "ada-pm",
-            "at": "2026-12-16T19:03:21Z",
+            "at": "2026-12-16T19:16:56Z",
             "on_github": true,
             "problem": null
           }
@@ -318,7 +311,7 @@
         "shared": {
           "issue": 6,
           "url": "https://github.com/acme/team-space/issues/6",
-          "at": "2026-12-16T19:03:20Z",
+          "at": "2026-12-16T19:16:55Z",
           "by_you": true,
           "stage": "proposed",
           "digest": "d69bf19a8da8d820f0b0325f3b88b6044660ad6dad5eb04c9814e5fb958863e8",
@@ -335,7 +328,6 @@
     "structural_errors": [],
     "structurally_valid": true,
     "suggested_next": [
-      "Another slice on GitHub already uses SLICE-005: marking it ready gives your draft the next free number (slice ready SLICE-005).",
       "Continue the interview for SLICE-002: Remove a teammate (slice resume SLICE-002).",
       "Continue the interview for SLICE-003: Invite by link (slice resume SLICE-003).",
       "Continue the interview for SLICE-004: Show pending invitations (slice resume SLICE-004).",
