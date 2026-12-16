@@ -286,3 +286,45 @@ func TestASharedNumberIsHeldOnGitHub(t *testing.T) {
 		t.Fatal("the numbers were not kept apart")
 	}
 }
+
+// TestAProposalMarkedReadyArrivesAsReady: a teammate holding the shared draft unchanged takes it as ready at the next
+// refresh, on the same issue.
+func TestAProposalMarkedReadyArrivesAsReady(t *testing.T) {
+	t.Parallel()
+	gh := tracker.NewFake("acme/app", "pm-one")
+	author := planned(t, gh)
+	ok(t, author, "share", "--epic", "EPIC-001")
+	gh.Login = "pm-two"
+	mate := studioWith(t, gh)
+	mate.Git("remote", "add", "origin", "https://github.com/acme/app.git")
+	ok(t, mate, "refresh")
+	if workOrder(t, mate, "SLICE-001").Status == product.Approved {
+		t.Fatal("a proposal came in approved")
+	}
+	gh.Login = "pm-one"
+	ready := ok(t, author, "slice", "ready", "SLICE-001")
+	gh.Login = "pm-two"
+	ok(t, mate, "refresh")
+	if w := workOrder(t, mate, "SLICE-001"); w.Status != product.Approved {
+		t.Fatalf("the ready slice came in as %s", w.Status)
+	}
+	if row := sharedRow(t, ok(t, mate, "status"), "SLICE-001"); at(row, "github", "issue") != ready["issue"] || row["shared"] != nil {
+		t.Fatalf("status: %v", row["github"])
+	}
+}
+
+// TestASharePartWayIsFinishedBySharingAgain: what reached GitHub stays and is named, what waits is named, and sharing
+// again makes only what is missing.
+func TestASharePartWayIsFinishedBySharingAgain(t *testing.T) {
+	t.Parallel()
+	gh := tracker.NewFake("acme/app", "pm-one")
+	p := planned(t, gh)
+	gh.Fail["Create"] = []*tracker.Failure{nil, nil, nil, nil, {Kind: "network", Reason: "connection reset"}}
+	msg, _ := p.Mach("studio", "share").Refused("share-stopped")
+	if !strings.Contains(msg, "Shared so far: SLICE-001.") || !strings.Contains(msg, "Still only on this computer: SLICE-002.") {
+		t.Fatalf("stopped: %s", msg)
+	}
+	if done := ok(t, p, "share"); done["made"] != 1.0 || creates(gh) != 5 {
+		t.Fatalf("finished: %v; %v", done, gh.Writes)
+	}
+}

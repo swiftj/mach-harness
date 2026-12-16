@@ -200,7 +200,7 @@ func (h *Handoff) Prepare(ctx context.Context, l *Ledger, channel Channel, in Re
 	}
 	var depends []int
 	for _, dep := range in.Dependencies {
-		if slices.Contains(in.Adopted, dep) {
+		if slices.Contains(in.Adopted, dep) || shippedBeforeStudio(s, dep) {
 			continue // 0.53.0: shipped before Product Studio; there is nothing for the builders to wait for
 		}
 		n := publishedNumber(l, s, dep)
@@ -883,4 +883,20 @@ func DeliverMocks(draft, sliceID string, files map[string][]byte) (folder string
 		}
 	}
 	return target, nil
+}
+
+// shippedBeforeStudio reports a slice GitHub holds only as shipped before Product Studio (stage=adopted): the
+// builders' intake has no record of its issue, so a slice that named it would wait for it forever.
+func shippedBeforeStudio(s *Snapshot, sliceID string) bool {
+	adopted := false
+	for _, item := range s.Slices {
+		if item.Marker.SliceID != sliceID {
+			continue
+		}
+		if item.Marker.Stage != rules.StageAdopted {
+			return false
+		}
+		adopted = true
+	}
+	return adopted
 }
