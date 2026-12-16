@@ -470,6 +470,7 @@ type Opened struct {
 	Approved     bool // opened as approved: GitHub's approval matched and the spec passed
 	Jira         string
 	Mocks        []product.Mock
+	Adopted      *product.Adopted // 0.53.0: written before Product Studio, brought in from the repository
 }
 
 // TakenSpecProblem checks the spec of a slice taken from GitHub as ready before it opens as approved: the first problem,
@@ -537,19 +538,30 @@ func OpenSlice(c *cli.Call, m *product.Memory, o Opened) error {
 			return err
 		}
 	}
-	if err := os.MkdirAll(filepath.Dir(o.SpecPath), 0o755); err != nil {
-		return err
+	// 0.53.0: a placeholder shared before anything was drafted opens as a draft with no files, as it was shared.
+	placeholder := o.Spec == "" && o.Why == "" && !o.Approved
+	var specPath *string
+	status := product.Interviewing
+	if placeholder {
+		status = product.Draft
+	} else {
+		if err := os.MkdirAll(filepath.Dir(o.SpecPath), 0o755); err != nil {
+			return err
+		}
+		if err := product.WriteText(o.SpecPath, o.Spec); err != nil {
+			return err
+		}
+		if o.Why != "" || o.Adopted == nil {
+			if err := product.WriteText(m.IntentPath(o.SliceID), o.Why); err != nil {
+				return err
+			}
+		}
+		rel := m.Relative(o.SpecPath)
+		specPath = &rel
 	}
-	if err := product.WriteText(o.SpecPath, o.Spec); err != nil {
-		return err
-	}
-	if err := product.WriteText(m.IntentPath(o.SliceID), o.Why); err != nil {
-		return err
-	}
-	rel := m.Relative(o.SpecPath)
 	s := &product.Slice{SchemaVersion: product.SchemaVersion, SliceID: o.SliceID, ProjectID: projectID, EpicID: o.EpicID, Revision: 1,
-		Title: o.Title, Status: product.Interviewing, Dependencies: append([]string{}, o.Dependencies...), OpenQuestions: []string{},
-		SpecPath: &rel, Tracking: tracking(o.Jira)}
+		Title: o.Title, Status: status, Dependencies: append([]string{}, o.Dependencies...), OpenQuestions: []string{},
+		SpecPath: specPath, Tracking: tracking(o.Jira), Adopted: o.Adopted}
 	if o.Approved {
 		digest, err := fileSHA256(o.SpecPath)
 		if err != nil {

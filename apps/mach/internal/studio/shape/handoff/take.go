@@ -27,6 +27,7 @@ type TakeReading struct {
 	Depends    []Dependency
 	Snapshot   *Snapshot
 	Body       string
+	Assignees  []string // 0.53.0: who the issue is assigned to on GitHub
 }
 
 // Dependency is a slice issue another depends on, and the slice ID it holds ("" when it is not a slice Product
@@ -111,7 +112,7 @@ func (h *Handoff) ReadSliceIssue(ctx context.Context, repository string, s *Snap
 	check := rules.SliceTakeCheck(rules.Issue{Number: int64(number), State: current.State, Title: current.Title, Body: current.Body, Labels: current.Labels},
 		ruleComments(found))
 	r := &TakeReading{Repository: repository, Number: number, Title: rules.IssueTitle(current.Title), Labels: current.Labels, State: current.State,
-		Check: check, Comments: found, Snapshot: s, Body: current.Body}
+		Check: check, Comments: found, Snapshot: s, Body: current.Body, Assignees: current.Assignees}
 	if check.Marker != nil {
 		r.Epic = productItem(s.Epics, check.Marker.Epic)
 		numberToSlice := map[int]string{}
@@ -155,18 +156,34 @@ func (h *Handoff) RecordTaken(l *Ledger, r *TakeReading, sliceID, saved, epicID,
 		shipped = append(shipped, *m.Follows)
 	}
 	sort.Ints(shipped)
-	RecordVersion(e, AgreedBase(m.Revision, &w.Spec, &w.Why, w.Mocks, GitHubSig(listed, BodyDigest(&r.Body))), func(e *Entry) {
-		e.Number, e.ID, e.BaseRevision, e.Revision = ptr(r.Number), nil, m.Revision, ptr(m.Revision)
+	proposal := m.Stage == rules.StageProposed
+	base := m.Revision
+	if proposal {
+		base = m.Revision - 1 // 0.53.0: a proposal is the version it becomes when marked ready; the last one agreed is the one before
+	}
+	RecordVersion(e, AgreedBase(base, &w.Spec, &w.Why, w.Mocks, GitHubSig(listed, BodyDigest(&r.Body))), func(e *Entry) {
+		e.Number, e.ID, e.BaseRevision, e.Revision = ptr(r.Number), nil, base, ptr(m.Revision)
 		e.SpecSHA256, e.WhySHA256, e.ApprovedBy = nil, nil, nil
 		if approved {
 			e.SpecSHA256, e.WhySHA256, e.ApprovedBy = ptr(m.SpecSHA256), ptr(m.WhySHA256), nilIfEmpty(r.Check.ApprovedBy)
 		}
-		e.Jira, e.Saved, e.Run, e.TakenAt, e.Shipped = product.Keep(m.Jira), ptr(saved), nil, &takenAt, shipped
+		e.Jira, e.Saved, e.Run, e.TakenAt, e.Shipped = product.Keep(m.Jira), nilIfEmpty(saved), nil, &takenAt, shipped
+		e.Shared = nil
+		if m.Stage != "" {
+			e.Shared = &Shared{Issue: r.Number, At: takenAt, Stage: m.Stage, Revision: m.Revision, Digest: ShareDigest(r.Title, r.Body), Title: r.Title,
+				SpecSHA256: w.Spec, WhySHA256: w.Why}
+		}
+		if proposal {
+			e.Revision = nil
+		}
 	})
 	if approved {
 		e.NotApproved = nil
 	} else {
 		e.NotApproved = &NotApproved{Why: notApproved, Since: takenAt, Issue: r.Number, Revision: m.Revision, ApprovedBy: approver, Mocks: len(m.Mocks)}
+	}
+	if proposal {
+		e.NotApproved = nil // a shared draft: nobody approved it, and nobody is said to have
 	}
 	if r.Epic != nil {
 		if link := l.Epics[epicID]; link == nil || link.Number != r.Epic.Number {

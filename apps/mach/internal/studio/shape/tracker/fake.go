@@ -26,6 +26,8 @@ type Fake struct {
 	Moved map[int]bool
 	// SubIssuesOff makes the sub-issue calls answer that the feature is not available.
 	SubIssuesOff bool
+	// Unassignable are logins GitHub refuses as assignees on this repository (0.53.0).
+	Unassignable map[string]bool
 }
 
 // FakeIssue is one issue in a Fake.
@@ -134,6 +136,7 @@ func (f *Fake) sorted() []*FakeIssue {
 func copyIssue(i *FakeIssue) Issue {
 	c := i.Issue
 	c.Labels = append([]string{}, i.Labels...)
+	c.Assignees = slices.Clone(i.Assignees)
 	return c
 }
 
@@ -457,5 +460,36 @@ func (f *Fake) PlaceSubIssue(ctx context.Context, repository string, number int,
 	}
 	parent.Children = slices.Insert(list, at, kid.Number)
 	f.log("place #%d in #%d", kid.Number, number)
+	return nil
+}
+
+func (f *Fake) Assign(ctx context.Context, repository string, number int, add, remove []string) *Failure {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if x := f.here(repository); x != nil {
+		return x
+	}
+	if x := f.fail("Assign"); x != nil {
+		return x
+	}
+	i := f.Issues[number]
+	if i == nil {
+		return &Failure{Kind: "not_found", Reason: "not found", NotFound: true}
+	}
+	for _, login := range add {
+		if f.Unassignable[login] {
+			return &Failure{Kind: "other", Reason: fmt.Sprintf("failed to update %s: could not assign user: '%s' not found", i.URL, login)}
+		}
+	}
+	for _, login := range add {
+		if !slices.Contains(i.Assignees, login) {
+			i.Assignees = append(i.Assignees, login)
+		}
+		f.log("assign #%d +%s", number, login)
+	}
+	for _, login := range remove {
+		i.Assignees = slices.DeleteFunc(i.Assignees, func(a string) bool { return a == login })
+		f.log("assign #%d -%s", number, login)
+	}
 	return nil
 }

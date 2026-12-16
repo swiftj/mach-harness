@@ -25,10 +25,10 @@ import (
 // version on GitHub (the copy here is kept first); a different draft of this person's under the same number gets
 // the next free number. Run again, it brings only what is new or changed.
 
-var stateOrder = []string{"ready", "being_built", "question", "shipped", "to_approve", "draft"}
+var stateOrder = []string{"ready", "being_built", "question", "shipped", "to_approve", "shared", "draft"}
 
 var stateWords = map[string]string{"ready": "ready", "being_built": "being built", "question": "with a question from the builders", "shipped": "shipped",
-	"to_approve": "to approve again", "draft": "not marked ready"}
+	"to_approve": "to approve again", "shared": "shared drafts", "draft": "not marked ready"}
 
 const ideaLacks = "Its brief is on GitHub. Its exploring, lookups, case and verdict are kept only on the computer where it was written, so it is " +
 	"listed here to read and is not in your ideas."
@@ -61,6 +61,7 @@ type Joined struct {
 	KeptChanged        []LastingRow           `json:"kept_changed,omitzero"`
 	WaitingForImport   []string               `json:"waiting_for_import,omitzero"`
 	Undecided          []LastingRow           `json:"undecided,omitzero"`
+	Withdrawn          []LastingRow           `json:"withdrawn,omitzero"` // 0.53.0: shared drafts the person who shared them took off GitHub
 	ExtraIssues        []int                  `json:"extra_issues,omitzero"`
 	ReplacedProject    *ReplacedProject       `json:"replaced_project,omitzero"`
 	MocksBrought       []string               `json:"mocks_brought,omitzero"`
@@ -203,6 +204,9 @@ func emptyTaken() Taken {
 func stateOf(label string, approvedHere bool) string {
 	if label == "mach:shipped" {
 		return "shipped"
+	}
+	if label == "mach:proposed" {
+		return "shared" // 0.53.0: a draft shared before it is ready
 	}
 	if !approvedHere {
 		if label != "" {
@@ -452,9 +456,28 @@ func (s *Studio) join(c *cli.Call, needs Needs, found *shape.Found, batch int) (
 		issue := item.Number
 		_, here := local[sliceID]
 		if item.State != "open" && !shipped {
-			if !here {
+			proposal := item.Marker.Stage == rules.StageProposed
+			switch {
+			case !here && proposal:
+				result.NotTaken = append(result.NotTaken, NotIncluded{ID: sliceID, What: "slice", Issue: &issue,
+					Reason: sprintf("%s (#%d) was a shared draft its author took off GitHub, so it was not brought in.", sliceID, issue)})
+			case !here:
 				result.NotTaken = append(result.NotTaken, NotIncluded{ID: sliceID, What: "slice", Issue: &issue,
 					Reason: sprintf("%s (#%d) was closed on GitHub without being built, so it was not brought in.", sliceID, issue)})
+			case proposal && entry.Number != nil && *entry.Number == issue && str(local[sliceID], "status") != product.Approved:
+				// 0.53.0: the person who shared it took it off GitHub. The copy here stays, with any change of its own.
+				changed := !s.unchangedHere(sliceID, entry, local[sliceID])
+				if err := h.WithdrawnElsewhere(sliceID, issue, changed); err != nil {
+					return nil, err
+				}
+				words := sprintf("%s was taken off GitHub by the person who shared it (#%d is closed). Your copy stays here, only on this computer", sliceID, issue)
+				if changed {
+					words += ", with your changes."
+				} else {
+					words += "; you had not changed it."
+				}
+				result.Withdrawn = append(result.Withdrawn, LastingRow{SliceID: sliceID, Issue: issue, Words: words})
+				result.Warned = append(result.Warned, words)
 			}
 			continue
 		}
@@ -500,6 +523,9 @@ func (s *Studio) join(c *cli.Call, needs Needs, found *shape.Found, batch int) (
 					base = *entry.Revision
 				}
 				newer := item.Marker.Revision > base
+				if item.Marker.Stage == rules.StageProposed {
+					newer = false // 0.53.0: a shared draft keeps its revision while it is refined; a change there is "changed"
+				}
 				if needs.Join.TakeSlice != nil && s.waitingForMocks(c, local[sliceID], item) {
 					// The issue carries design pictures this workspace lacks, and this copy's main branch has them as
 					// approved: brought, whatever the copy's state (the pictures are not the person's text), as `slice take`

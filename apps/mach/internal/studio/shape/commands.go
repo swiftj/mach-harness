@@ -78,6 +78,13 @@ func Commands(needs Needs, gh tracker.GitHub) []*cli.Command {
 		criteria, slices    *cli.List
 	}
 	type acceptFlags struct{ release, commit, decision, readiness *string }
+	type assignFlags struct{ to *string }
+	type placeholderFlags struct{ fromReserved, confirm *bool }
+	type adoptFlags struct{ epic *string }
+	type shareFlags struct {
+		epic            *string
+		dryRun, confirm *bool
+	}
 	type takeFlags struct{ take *string }
 	type pickFlags struct {
 		epic, title, id, change, rule *string
@@ -247,6 +254,41 @@ func Commands(needs Needs, gh tracker.GitHub) []*cli.Command {
 			}
 			return open(c).Renumber(c, "slice", c.Arg(0))
 		}),
+		cmd("assign", "<SLICE-NNN>", "assign a slice to a person by their GitHub login, or to yourself with --to me; one only on this computer is shared first (only on the product manager's word)",
+			func(fs *flag.FlagSet) any { return assignFlags{str(fs, "to", "the person's GitHub login, or me")} },
+			func(c *cli.Call) (any, error) {
+				f := extra(c).(assignFlags)
+				if err := need(c, 1); err != nil || strings.TrimSpace(*f.to) == "" {
+					return nil, cli.Usagef("slice assign <SLICE-NNN> --to <github login|me>")
+				}
+				return open(c).SliceAssign(c, c.Arg(0), *f.to)
+			}),
+		cmd("unassign", "<SLICE-NNN>", "assign a slice to nobody (only on the product manager's word)", nil, func(c *cli.Call) (any, error) {
+			if err := need(c, 1); err != nil {
+				return nil, err
+			}
+			return open(c).SliceAssign(c, c.Arg(0), "")
+		}),
+		cmd("placeholder", "", "list the IDs earlier specs reserved that have no slice; with --confirm, make a placeholder slice for each in the epic of the spec that reserved it (only on the product manager's word)",
+			func(fs *flag.FlagSet) any {
+				return placeholderFlags{fs.Bool("from-reserved", false, "from the IDs earlier specs reserved"), fs.Bool("confirm", false, "make them")}
+			},
+			func(c *cli.Call) (any, error) {
+				f := extra(c).(placeholderFlags)
+				if !*f.fromReserved {
+					return nil, cli.Usagef("slice placeholder --from-reserved [--confirm]")
+				}
+				return open(c).PlaceholdersFromReserved(c, *f.confirm)
+			}),
+		cmd("adopt", "<SLICE-NNN>", "bring a slice written before Product Studio into the workspace from its spec in the repository, under an epic (only on the product manager's word)",
+			func(fs *flag.FlagSet) any { return adoptFlags{str(fs, "epic", "the epic it belongs under")} },
+			func(c *cli.Call) (any, error) {
+				f := extra(c).(adoptFlags)
+				if err := need(c, 1); err != nil || *f.epic == "" {
+					return nil, cli.Usagef("slice adopt <SLICE-NNN> --epic <EPIC-NNN>")
+				}
+				return open(c).SliceAdopt(c, c.Arg(0), *f.epic)
+			}),
 	}}
 	epic := &cli.Command{Name: "epic", Summary: "epics", Sub: []*cli.Command{
 		cmd("renumber", "<EPIC-NNN>", "give a draft epic never saved the next free number, moving every reference to it", nil, func(c *cli.Call) (any, error) {
@@ -383,5 +425,36 @@ func Commands(needs Needs, gh tracker.GitHub) []*cli.Command {
 			}),
 		cmd("refresh", "", "read the project, epics and slices on GitHub, and the requests; drafts are never lost", nil,
 			func(c *cli.Call) (any, error) { return open(c).Refresh(c) }),
+		cmd("share", "[<SLICE-NNN>]", "share the plan with your team on GitHub before anything is ready: the whole plan, one epic (--epic) or one slice (only on the product manager's word)",
+			func(fs *flag.FlagSet) any {
+				return shareFlags{str(fs, "epic", "share one epic and its slices"), fs.Bool("dry-run", false, "say what would be written; write nothing"),
+					fs.Bool("confirm", false, "share even when it makes more than 20 issues")}
+			},
+			func(c *cli.Call) (any, error) {
+				f := extra(c).(shareFlags)
+				scope := shareScope{kind: "plan"}
+				switch {
+				case len(c.Args) > 1 || (len(c.Args) == 1 && *f.epic != ""):
+					return nil, cli.Usagef("share [<SLICE-NNN> | --epic <EPIC-NNN>] [--dry-run] [--confirm]")
+				case len(c.Args) == 1:
+					if !sliceIDRE.MatchString(c.Arg(0)) {
+						return nil, cli.Usagef("share takes a slice ID, such as SLICE-004")
+					}
+					scope = shareScope{kind: "slice", id: c.Arg(0)}
+				case *f.epic != "":
+					if !epicIDRE.MatchString(*f.epic) {
+						return nil, cli.Usagef("--epic takes an epic ID, such as EPIC-002")
+					}
+					scope = shareScope{kind: "epic", id: *f.epic}
+				}
+				return open(c).Share(c, scope, *f.dryRun, *f.confirm)
+			}),
+		cmd("unshare", "<SLICE-NNN>", "take a shared draft off GitHub; it stays on this computer (only on the product manager's word)", nil,
+			func(c *cli.Call) (any, error) {
+				if err := need(c, 1); err != nil {
+					return nil, err
+				}
+				return open(c).Unshare(c, c.Arg(0))
+			}),
 	}
 }

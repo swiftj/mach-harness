@@ -32,6 +32,7 @@ type Issue struct {
 	Labels    []string `json:"labels"`
 	Author    string   `json:"author,omitempty"`
 	UpdatedAt string   `json:"updated_at,omitempty"`
+	Assignees []string `json:"assignees,omitempty"` // 0.53.0: the GitHub logins the issue is assigned to
 }
 
 // HasLabel reports whether the issue carries the label.
@@ -107,6 +108,8 @@ type GitHub interface {
 	AddSubIssue(ctx context.Context, repository string, number int, child int64) *Failure
 	// PlaceSubIssue moves child just after `after`, or, when after is 0, just before `before` (issue ids).
 	PlaceSubIssue(ctx context.Context, repository string, number int, child, after, before int64) *Failure
+	// Assign adds and removes the GitHub logins an issue is assigned to (0.53.0).
+	Assign(ctx context.Context, repository string, number int, add, remove []string) *Failure
 }
 
 // ListLimit is how many issues one listing asks for; ListCeiling the most ListAll asks for while GitHub keeps filling

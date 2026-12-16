@@ -197,7 +197,7 @@ func (s *Studio) local() (handoff.Local, map[string]*product.Slice, error) {
 	local := handoff.Local{}
 	all := m.SliceMap()
 	for id, sl := range all {
-		local[id] = handoff.LocalSlice{EpicID: sl.EpicID, Title: sl.Title, Status: sl.Status}
+		local[id] = handoff.LocalSlice{EpicID: sl.EpicID, Title: sl.Title, Status: sl.Status, Shipped: sl.Adopted != nil && sl.Adopted.Shipped && sl.Status == product.Approved}
 	}
 	return local, all, nil
 }

@@ -41,6 +41,7 @@ type Epic struct {
 // Slice is product/slices/SLICE-NNN.json, a slice's work order. The optional fields are absent from a slice that does
 // not have them, so a slice without them is byte for byte what it was before each was added.
 type Slice struct {
+	Adopted       *Adopted   `json:"adopted,omitzero"` // 0.53.0: written before Product Studio, brought in from the repository
 	Dependencies  []string   `json:"dependencies"`
 	EpicID        string     `json:"epic_id"`
 	Kind          string     `json:"kind,omitzero"` // "small" for a small change (M18)
@@ -88,6 +89,17 @@ func (s *Slice) Editable() bool {
 		return true
 	}
 	return false
+}
+
+// Adopted is where a slice written before Product Studio came from (0.53.0): its spec in the repository. A slice
+// whose spec is on the integration branch has shipped: it is approved here, read only, and never built again.
+type Adopted struct {
+	At      string     `json:"at"`
+	Commit  *string    `json:"commit"` // the integration branch's commit its spec was read at; null when read from the project's own folder
+	From    string     `json:"from"`   // "integration_branch" or "project_folder"
+	Path    string     `json:"path"`   // specs/slices/SLICE-NNN-name.md, in the repository
+	Shipped bool       `json:"shipped"`
+	Rest    store.Rest `json:"-"`
 }
 
 // Origin is where a slice came from (M8): a request's issue, identifiers only.
