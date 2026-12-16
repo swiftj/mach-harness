@@ -80,7 +80,7 @@ MACH maps its sub-agent roles to four tiers. Which model each tier uses is set i
 ├── templates/                  # What `mach install` puts in a project: AGENTS.md, REVIEW.md, the CLAUDE.local.md block, config.json, the Git exclude block, policies/
 ├── workflows/
 │   └── belt.js                 # The one Dynamic Workflow, `mach-belt` in a project: several tickets at once
-├── video/                      # The three demo films: Remotion scenes, capture scripts for the footage, and the timing model; audio, footage and renders are git-ignored
+├── video/                      # The four demo films: Remotion scenes, capture scripts for the footage, and the timing model; audio, footage and renders are git-ignored
 └── docs/                       # This file, guides/ (release notes and how-tos), factory-skills/ (original design notes per station), mach-next/ (milestone designs, reports and the family style guide), and images/ (the README's screenshots)
 ```
 
