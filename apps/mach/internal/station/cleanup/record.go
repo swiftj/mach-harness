@@ -10,6 +10,7 @@ import (
 
 	"mach/internal/issues/rules"
 	"mach/internal/store"
+	"mach/internal/work"
 )
 
 // RunLog is the run log's name in .factory/archive: one RunRecord per cleaned ticket, which the observe station learns
@@ -63,8 +64,22 @@ type RunRecord struct {
 	KeptInGit              *KeptInGit   `json:"kept_in_git,omitzero"`
 	// FollowOn is how many earlier landings of this ticket a person sent back (cell.json's landed_before): this record is
 	// of a landing after a review that arrived once the ticket had landed. Left out for a ticket's first landing.
-	FollowOn int        `json:"follow_on,omitzero"`
-	Rest     store.Rest `json:"-"`
+	FollowOn int `json:"follow_on,omitzero"`
+	// NotesPass is the review's notes pass for this landing (0.54.0), left out for a ticket that had none: whether it was
+	// made (false when a person let the ticket go on without it), how many notes went to the builder, and how many it
+	// fixed with a change and answered with a reason. It used no judging round, so rounds and first_pass do not count it.
+	NotesPass *NotesPassRun `json:"notes_pass,omitzero"`
+	Rest      store.Rest    `json:"-"`
+}
+
+// NotesPassRun is the run record's notes_pass.
+type NotesPassRun struct {
+	Made     bool `json:"made"`
+	Passes   int  `json:"passes"`
+	Notes    int  `json:"notes"`
+	Fixed    int  `json:"fixed"`
+	Answered int  `json:"answered"`
+	Skipped  bool `json:"skipped,omitzero"`
 }
 
 // Integration is what landed, and where. Every commit named was checked against the default branch before the ticket
@@ -439,7 +454,35 @@ func runRecord(c *cell, p *Plan, closedAt, archive string) *RunRecord {
 	}
 	r.SlowTests = slowTests(c, build)
 	r.FollowOn = len(c.info.LandedBefore)
+	r.NotesPass = notesPassRun(c)
 	return r
+}
+
+// notesPassRun is the notes passes made for this landing, from cell.json; nil when there were none.
+func notesPassRun(c *cell) *NotesPassRun {
+	passes := append([]work.NotesPass{}, c.info.NotesPassesBefore...)
+	if c.info.NotesPass != nil {
+		passes = append(passes, *c.info.NotesPass)
+	}
+	var out *NotesPassRun
+	for _, p := range passes {
+		if p.Landing != len(c.info.LandedBefore) {
+			continue
+		}
+		if out == nil {
+			out = &NotesPassRun{}
+		}
+		if p.Status == work.NotesSkipped {
+			out.Skipped = true
+			continue
+		}
+		out.Made = true
+		out.Passes++
+		out.Notes += p.Notes
+		out.Fixed += p.Changed
+		out.Answered += p.Reasoned
+	}
+	return out
 }
 
 func textOf(v any) string {

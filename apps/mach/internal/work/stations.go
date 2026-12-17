@@ -11,9 +11,16 @@ import (
 // because every station imports this package and this package can import none of them; a station refers to its own
 // with a type alias (merge.Merged = work.MergedRecord).
 type StationFields struct {
-	// Review is the review's outcome: "APPROVED", "AWAITING_HUMAN", "REJECTED", "ESCALATE", or "VOID" once the merge
-	// voided an approval. Written by review and merge.
+	// Review is the review's outcome: "APPROVED", "AWAITING_HUMAN", "REJECTED", "ESCALATE", "NOTES_TO_FIX" (0.54.0: the
+	// panel approved, and its notes go back to the builder once), or "VOID" once the merge voided an approval. Written by
+	// review and merge.
 	Review string `json:"review,omitzero"`
+	// NotesPass is this review life's notes pass (0.54.0): the panel approved a round holding notes at the level
+	// review.fix_notes asks to have fixed, or a person asked for them to be fixed, and the ticket went back to the builder
+	// once, using no judging round. NotesPassesBefore keeps the passes of earlier lives: a person's send-back and a
+	// re-plan each start a fresh life of review, in which one more pass may be made. Written by review.
+	NotesPass         *NotesPass  `json:"notes_pass,omitzero"`
+	NotesPassesBefore []NotesPass `json:"notes_passes_before,omitzero"`
 	// HumanReviewRequired: a person must approve before merge (the audit's Silver tier, a hardening ticket on a Bronze
 	// repository, or High risk). Written by the build's start.
 	HumanReviewRequired *bool `json:"human_review_required,omitzero"`
@@ -48,6 +55,47 @@ type StationFields struct {
 
 	// CleanupRemoval: Git began removing the ticket's checkout and was refused part of the way. Cleanup's.
 	CleanupRemoval *CleanupRemoval `json:"cleanup_removal,omitzero"`
+}
+
+// NotesPass is "notes_pass": one notes pass, from the approved round that held the notes to how the builder answered them.
+type NotesPass struct {
+	Round    int    `json:"round"`             // the judging round whose approval held the notes (build loop + 1)
+	Label    string `json:"label"`             // that round's folder label: "2", or "2.1" for a repeat
+	Notes    int    `json:"notes"`             // how many notes went to the builder
+	Level    string `json:"level"`             // the level in force: "important" or "all"
+	Held     string `json:"held"`              // the approval held back: "APPROVED" or "AWAITING_HUMAN"
+	Head     string `json:"head"`              // the commit the panel approved
+	Findings string `json:"findings"`          // the notes to fix, relative to the ticket's folder
+	AskedBy  string `json:"asked_by,omitzero"` // the person who asked for it when the setting did not
+	Landing  int    `json:"landing"`           // how many earlier landings the ticket had (landed_before) when it was made
+	At       string `json:"at"`
+	// Status is "to-fix" (waiting for the builder), "fixing" (the builder's revision is under way), "fixed" (the code
+	// changed: verified and reviewed again), "answered" (every note answered with a reason and no code changed: the
+	// earlier approval is in force again) or "skipped" (a person let the ticket go on without the pass).
+	Status     string     `json:"status"`
+	Changed    int        `json:"changed,omitzero"`              // notes the builder answered by changing the code
+	Reasoned   int        `json:"answered_with_reason,omitzero"` // notes the builder answered with its reason for leaving them
+	SkippedBy  string     `json:"skipped_by,omitzero"`
+	ReviewedIn string     `json:"reviewed_in,omitzero"` // the label of the round that reviewed the fix
+	Rest       store.Rest `json:"-"`
+}
+
+// The notes pass's statuses.
+const (
+	NotesToFix    = "to-fix"
+	NotesFixing   = "fixing"
+	NotesFixed    = "fixed"
+	NotesAnswered = "answered"
+	NotesSkipped  = "skipped"
+)
+
+// FreshReviewLife starts a fresh life of review (a person's send-back, a re-plan): this life's notes pass is kept with
+// the earlier ones, and one more pass may be made.
+func (c *Cell) FreshReviewLife() {
+	if c.NotesPass != nil {
+		c.NotesPassesBefore = append(c.NotesPassesBefore, *c.NotesPass)
+		c.NotesPass = nil
+	}
 }
 
 // Verification is cell.json's "verification", which 0.38.1 leaves out, sets to null, or sets to a verdict; read and

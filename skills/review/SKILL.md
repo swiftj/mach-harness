@@ -51,6 +51,7 @@ When every reviewer has returned, run `REVIEW tally <ticket>`. Do not rely on wh
 |---------|---------|-------------|
 | `APPROVED` | Enough reviewers found no blocker. For a `factory-tuning` ticket this means all three seats, with no person's approval. | Report it. The branch may be merged. |
 | `AWAITING_HUMAN` | The panel approved, and the change is high risk or the repository's readiness tier requires a person. | Show the user the outcome and the notes, and ask for their decision. Stop and wait. |
+| `NOTES_TO_FIX` | The panel approved, and the project's `review.fix_notes` (or a person) asks to have the round's notes fixed once before the ticket goes on. Not a rejection; it uses no round. | Report it as an approval whose notes go back to the builder, never as a rejection. Return the ticket to the build station only if you were asked to run the pipeline (`next` gives the command, with `notes-to-fix.md`); otherwise report the command that does it. |
 | `REJECTED` | Too few approvals. | Post the findings on the ticket. Return the ticket to the build station only if you were asked to run the pipeline; otherwise report the command that does it. |
 | `ESCALATE` | Rejected in the ticket's last round (`review.max_loops`, 3 unless set, plus any round a person granted it). | Do not return it to the build station yet. Label the ticket `blocked-requires-sme`, set its state to `blocked`, and give the user the findings. Tell them a person carries it on with a fix (`/mach decide <ticket>`, or the Factory Floor): the builder gets one more round on the same branch, with the findings and what the person says to do. Never suggest abandoning it, starting the slice again, or fixing the branch by hand. |
 
@@ -78,6 +79,12 @@ Run `REVIEW send-back <ticket> --by '<name>' --reason '<their words: what has to
 
 - `REJECTED`: the cell is back at the build station. The station wrote their reason to `person-findings.md` in the round's folder, with a pointer to the panel's own findings. Return it to the build station as its `next` says (`mach build revise <ticket> --findings <that file>`), and record it on the ticket as for a rejection.
 - With `carried_on`: it was the last round, and the builder has one more. Return it to the build station as its `next` says, as for a rejection.
+
+## The review's notes pass
+
+With `review.fix_notes` set in `.factory/config.json` (`important`, or `all` for nits too; a risk tier may set its own, as `review.high.fix_notes`), a round the panel approves that holds notes at that level answers `NOTES_TO_FIX`: its approval is recorded (`approved_as` in `decision.json`) and not yet in force, the round's folder gets `notes-to-fix.md`, and `cell.json`'s `notes_pass` says the pass was made. The builder answers each note with a change or its reason for leaving it. With no code changed, the approval is in force again; otherwise the fix is verified and reviewed again as a repeat of the round (`round-N.1`), from the delta, with the builder's answers in the packet's `notes_pass`. That review's `decision.json` says under `earlier_notes` how the notes were answered and how many new notes it left as notes. The pass is made once per ticket and uses no round: a later round's notes stay notes, and only a blocker sends the ticket back. A person's send-back and a re-plan start afresh, and one more pass may be made there.
+
+A person decides over it. On their explicit word in this conversation: `REVIEW skip-notes <ticket> --by '<name>'` lets a ticket waiting for its notes pass go on without it (the approval is in force and the notes stay notes); `REVIEW fix-notes <ticket> --by '<name>'`, for a ticket waiting for their approval, has its important notes fixed first, the same way, using no round, when this ticket has not had its pass. Never run either on your own judgment or inside a supervised Factory execution (the station refuses).
 
 ## Recording a person's rating of a finding
 

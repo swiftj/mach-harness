@@ -14,6 +14,7 @@ import (
 	"mach/internal/factory/models"
 	"mach/internal/factory/pickup"
 	"mach/internal/station/merge/record"
+	"mach/internal/station/review"
 	"mach/internal/store"
 	"mach/internal/work"
 	"mach/internal/workspace"
@@ -237,7 +238,12 @@ func (b *Belt) next(r *run, id string, headless, meetOnMain bool) (*Step, error)
 		}
 		reason := "The build is in progress."
 		prompt := "Continue building MACH ticket " + id + ". Building has already started: continue from the next task."
-		if state.Loop > 0 {
+		if pass := cell.NotesPass; pass != nil && pass.Status == work.NotesFixing {
+			// The review's notes pass (0.54.0): a revision that is not a rejection and uses no round.
+			reason = "Fixing the review's notes: the panel approved, and the builder fixes or answers each note once. It uses no round."
+			prompt = fmt.Sprintf("Continue fixing the review's notes on MACH ticket %s. The notes are in the ticket's folder, review-notes-%s.md. "+
+				"Answer every note with build answer-note (--changed, or --reason), then finish.", id, pass.Label)
+		} else if state.Loop > 0 {
 			reason = fmt.Sprintf("The build is in progress (revision %d).", state.Loop)
 			prompt += fmt.Sprintf(" This is revision %d; the findings to address are in the ticket's folder, review-findings-%d.md.", state.Loop, state.Loop)
 		}
@@ -524,6 +530,22 @@ func (b *Belt) built(r *run, t *work.Ticket, cell *work.Cell, head string) *Step
 		prompt += "; keep everything already proven, and do not redo work the findings do not name."
 		s := workStep(id, at, "revise", reason).withAgent(r.names.Agent("builder"), prompt)
 		s.Findings, s.Guidance = findings, guidance
+		return s
+	}
+	if waiting := review.WaitingNotes(t, cell); waiting != nil {
+		// The review's notes pass (0.54.0): the panel approved, and the project (or a person) asks to have its notes fixed
+		// once. Not a rejection: it uses no round and never stops the ticket.
+		reason := fmt.Sprintf("The review panel approved round %s with notes the project asks to have fixed; the builder fixes or answers "+
+			"each one once. It uses no round.", waiting.Pass.Label)
+		if waiting.Pass.AskedBy != "" {
+			reason = fmt.Sprintf("The review panel approved round %s, and %s asked to have its notes fixed first; the builder fixes or answers "+
+				"each one once. It uses no round.", waiting.Pass.Label, waiting.Pass.AskedBy)
+		}
+		file := waiting.File
+		s := workStep(id, at, "revise", reason).withAgent(r.names.Agent("builder"), fmt.Sprintf("Fix the review's notes on MACH ticket %s: "+
+			"the panel approved, and this is not a rejection. Start with build revise %s --findings %s. For each note, change the code or "+
+			"record why it stays as it is (build answer-note), as the build skill's \"The review's notes pass\" says, then finish.", id, id, file))
+		s.Findings = &file
 		return s
 	}
 	decision := readDecision(t)

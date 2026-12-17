@@ -16,6 +16,7 @@ import (
 	"mach/internal/factory/decide/loose"
 	"mach/internal/factory/decide/timing"
 	"mach/internal/refusal"
+	"mach/internal/station/review"
 	"mach/internal/store"
 	"mach/internal/work"
 )
@@ -83,6 +84,8 @@ var Summary = map[string]string{
 	"adr-baseline":   "The project's basic technical decisions are not all written down as accepted ADRs on the main branch, so no ticket is planned yet.",
 	"security-veto": "The review panel's security veto rejected this round although enough seats approved; the builder answers it unless a " +
 		"person accepts the finding.",
+	"notes-pass": "The review panel approved this ticket with notes the project asks to have fixed, and the builder fixes or answers each one " +
+		"once. It happens by itself, it is not a rejection and it uses no round; a person may let the ticket go on without it.",
 	"exception-expired": "A person's exception to a security blocker has expired, so the approval does not hold until a person decides again.",
 	"main-conflict": "Bringing the ticket's branch up to date with the main branch conflicts, and the builder could not resolve it without " +
 		"changing what the spec asks; its reason is below. Nothing was changed; the builder can try again with a person's guidance, or the " +
@@ -184,10 +187,13 @@ type Situation struct {
 	Causes         []explain.Cause `json:"causes"`
 	CausesNotShown int             `json:"causes_not_shown"`
 
-	Claim            *ClaimFact        `json:"claim,omitzero"`
-	Note             string            `json:"note,omitzero"`
-	ApprovalReasons  []string          `json:"approval_reasons,omitzero"`
-	Size             *SizeFact         `json:"size,omitzero"` // the change awaiting approval (item.go)
+	Claim           *ClaimFact `json:"claim,omitzero"`
+	Note            string     `json:"note,omitzero"`
+	ApprovalReasons []string   `json:"approval_reasons,omitzero"`
+	Size            *SizeFact  `json:"size,omitzero"` // the change awaiting approval (item.go)
+	// NotesPass is the ticket's review notes pass (0.54.0): the notes that go, or went, back to the builder once, and how it
+	// answered them; the builder's reasons are its words, as data.
+	NotesPass        *review.NotesFact `json:"notes_pass,omitzero"`
 	PullRequest      *string           `json:"pull_request,omitzero"`
 	ReviewBy         []string          `json:"review_by,omitzero"` // who asked for changes on the pull request
 	MergeRetry       *MergeRetryFact   `json:"merge_retry,omitzero"`
@@ -688,6 +694,8 @@ func (l *lister) classify(id string, step explain.Step, report *explain.Report, 
 		return "changes-requested"
 	case stage == "pr-open":
 		return "pull-request"
+	case named && stage == "built" && step.Action == "revise" && hasCell && waitingNotes(t):
+		return "notes-pass" // only for a ticket a person named: the builder fixes the review's notes by itself otherwise
 	case named && stage == "built" && step.Action == "revise" && l.exceptionOffer(t) != nil:
 		return "security-veto" // only for a ticket a person named: the line revises it otherwise
 	case stage == "approved" && report.HeadlineCode == "merge_refused":
@@ -794,4 +802,10 @@ func (l *lister) signInUnset() bool {
 	}
 	s := l.cfg.Verify.SignIn
 	return s == nil || len(s.Problems()) > 0
+}
+
+// waitingNotes reports whether the ticket's review notes wait for the builder (0.54.0).
+func waitingNotes(t *work.Ticket) bool {
+	c, err := t.Cell()
+	return err == nil && c.NotesPass != nil && c.NotesPass.Status == work.NotesToFix
 }

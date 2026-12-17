@@ -33,7 +33,8 @@ type Tallied struct {
 func (t *Tallied) Words() string { return t.Outcome + ". " + t.Next }
 
 // stageOf is where each outcome leaves the ticket.
-var stageOf = map[string]work.Stage{"APPROVED": work.Approved, "AWAITING_HUMAN": work.AwaitingHuman, "REJECTED": work.Built, "ESCALATE": work.Blocked}
+var stageOf = map[string]work.Stage{"APPROVED": work.Approved, "AWAITING_HUMAN": work.AwaitingHuman, "REJECTED": work.Built, "ESCALATE": work.Blocked,
+	NotesToFix: work.Built}
 
 // securityVetoOn is review.security_veto.
 func (r *round) securityVetoOn() bool { return r.cfg.Review.SecurityVeto }
@@ -227,7 +228,30 @@ func (s *Station) Tally(ctx context.Context, t *work.Ticket) (*Tallied, error) {
 	d.SecurityScan = r.scanDecision(votes)
 	d.ExtraSeats, d.AdvisoryFindings = extraOutcomes(p, all)
 	d.ExtraSeatsSaid = p.ExtraSeatsSaid
-	if err := store.WriteFile(findingsPath, []byte(r.findingsMarkdown(all, outcome)), 0o644); err != nil {
+	// The notes pass (0.54.0): an approved round holding notes at the level review.fix_notes asks for goes back to the
+	// builder once; its approval is recorded (approved_as), not yet in force. The round reviewing that fix says how the
+	// earlier notes were answered, and its own notes stay notes.
+	notesPath := ""
+	if outcome == "APPROVED" || outcome == "AWAITING_HUMAN" {
+		if level, notes := r.notesPassFor(all); level != "" {
+			if notesPath, err = r.beginNotesPass(d, outcome, level, "", notes, all); err != nil {
+				return nil, err
+			}
+			outcome, d.Outcome = NotesToFix, NotesToFix
+		}
+	}
+	if pn := p.NotesPass; pn != nil {
+		e := &EarlierNotes{Round: pn.Round, Notes: len(pn.Notes), NewNotes: notesLeft(all)}
+		for _, a := range pn.Answers {
+			if a.Changed {
+				e.Changed++
+			} else {
+				e.Reasoned++
+			}
+		}
+		d.EarlierNotes = e
+	}
+	if err := store.WriteFile(findingsPath, []byte(r.findingsMarkdown(all, outcome, d)), 0o644); err != nil {
 		return nil, err
 	}
 	if err := r.writeDecision(r.folder, d); err != nil {
@@ -235,6 +259,16 @@ func (s *Station) Tally(ctx context.Context, t *work.Ticket) (*Tallied, error) {
 	}
 	if err := r.stageTo(stageOf[outcome], outcome); err != nil {
 		return nil, err
+	}
+	if p.NotesPass != nil {
+		if _, err := t.Update(func(c *work.Cell) error {
+			if c.NotesPass != nil && c.NotesPass.Label == p.NotesPass.Round {
+				c.NotesPass.ReviewedIn = label(r.folder)
+			}
+			return nil
+		}); err != nil {
+			return nil, err
+		}
 	}
 	log := t.Log()
 	if d.SecurityScan != nil {
@@ -294,11 +328,17 @@ func (s *Station) Tally(ctx context.Context, t *work.Ticket) (*Tallied, error) {
 			" and wait; record their decision with mach review approve-human."
 	case "REJECTED":
 		next = fmt.Sprintf("Post the findings on the ticket, then return it to the build station: build revise %s --findings %s", t.ID, findingsPath)
+	case NotesToFix:
+		next = notesNext(t, d, notesPath)
 	case "ESCALATE":
 		next = fmt.Sprintf("The review panel rejected round %d, and the ticket has no rounds left, so it stops here for a person. "+
 			"A person carries it on with a fix: mach decide %s carry-on, with what the builder should do differently, or the "+
 			"same from the Factory Floor; the builder then gets one more round on this branch. Do not send it to the build station until then. "+
 			"Label the ticket 'blocked-requires-sme', set its state to blocked, and give the person the findings.", r.counted(p.Round), t.ID)
+	}
+	if e := d.EarlierNotes; e != nil {
+		next += fmt.Sprintf(" Of the %d notes from round %s, the builder changed the code for %d and answered %d with its reason; this round left %d "+
+			"new notes as notes.", e.Notes, e.Round, e.Changed, e.Reasoned, e.NewNotes)
 	}
 	next += extraWords(d.ExtraSeats, d.AdvisoryFindings)
 	return &Tallied{Outcome: outcome, Round: d.Round, Risk: d.Risk, Approvals: approvals, ApprovalsNeeded: p.ApprovalsNeeded, Votes: byRole,
@@ -485,7 +525,7 @@ func plainPtr(s *string) string {
 
 // findingsMarkdown is the round's findings.md: the outcome, then blockers, notes and kept nits, each numbered, the scan
 // and the spec's amendments.
-func (r *round) findingsMarkdown(votes []castVote, outcome string) string {
+func (r *round) findingsMarkdown(votes []castVote, outcome string, d *Decision) string {
 	var tallies []string
 	for _, v := range votes {
 		shown := v.role + ": " + v.vote.Vote
@@ -497,8 +537,17 @@ func (r *round) findingsMarkdown(votes []castVote, outcome string) string {
 		}
 		tallies = append(tallies, shown)
 	}
-	lines := []string{fmt.Sprintf("# Review findings for %s, round %d", r.t.ID, r.counted(r.packet.Round)), "",
-		fmt.Sprintf("Outcome: %s. %s.", outcome, strings.Join(tallies, ", ")), ""}
+	title := fmt.Sprintf("# Review findings for %s, round %d", r.t.ID, r.counted(r.packet.Round))
+	if r.packet.NotesPass != nil {
+		title += ", after the review's notes were fixed"
+	}
+	lines := []string{title, "", fmt.Sprintf("Outcome: %s. %s.", outcome, strings.Join(tallies, ", ")), ""}
+	if outcome == NotesToFix && d.NotesPass != nil {
+		lines = append(lines, fmt.Sprintf("The panel approved this round. This project asks to have its notes fixed before a ticket goes on "+
+			"(review.fix_notes is %q), so %d of them go back to the builder once, listed in %s. This is not a rejection and uses no round.",
+			d.NotesPass.Level, len(d.NotesPass.Notes), NotesFile), "")
+	}
+	lines = append(lines, earlierNotesMarkdown(r.packet.NotesPass, d.EarlierNotes)...)
 	sections := []struct {
 		heading string
 		wanted  func(f *Finding) bool

@@ -66,6 +66,7 @@ var Headlines = map[string]string{
 	"waiting_for_dependency":  "Nothing failed; the build waits for a slice it depends on to be merged, and starts by itself once it is",
 	"parked":                  "A person parked the ticket; the Factory leaves it exactly as it is until a person unparks it",
 	"nothing_failed":          "Nothing failed",
+	"notes_pass":              "Nothing failed; the review panel approved, and the builder is fixing the review's notes once, using no round",
 	"not_started":             "The ticket has not been groomed yet",
 	"finished":                "The ticket is finished",
 	"abandoned":               "The ticket was abandoned, and its work deleted from this machine",
@@ -358,6 +359,11 @@ func Of(ctx context.Context, in Input) *Report {
 		}
 	}
 	r.SecurityScan = scanFacts(decision)
+	// The review's notes pass (0.54.0): an approval whose notes go back to the builder once is not a failure.
+	if status := cell.Obj("notes_pass").S("status"); headline == "" && (stage == "built" || stage == "building") &&
+		(status == work.NotesToFix || status == work.NotesFixing) {
+		headline = "notes_pass"
+	}
 	if p := ParkingOf(cell); p != nil {
 		r.Parked = p
 		headline = "parked" // what stopped it before, if anything, is still said in the causes

@@ -45,10 +45,12 @@ import (
 // team-panel) wherever a seat is named; review.round_started gains advisory_seats and a panel
 // entry's advisory, review.verdict_submitted gains advisory and text (and vote NONE, a seat that
 // handed in free text only), review.decided gains advisory_votes and advisory_findings (votes keeps
-// the counting seats only), and review.finding gains advisory.
+// the counting seats only), and review.finding gains advisory. Revision 13 (0.54.0) is additive:
+// review.decided's outcome may be NOTES_TO_FIX, a round the panel approved whose notes go back to the
+// builder once; it is not a rejection, and the review of the fix is a repeat of the same round.
 const (
 	Version  = 3
-	Revision = 12
+	Revision = 13
 )
 
 // Gap classes (history.gap data.class, revision 2): what a gap means for the history a reader

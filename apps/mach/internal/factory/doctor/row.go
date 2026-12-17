@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"mach/internal/config"
 	"mach/internal/proc"
 )
 
@@ -31,6 +32,8 @@ type Row struct {
 	Status string `json:"status"`
 	Detail string `json:"detail"`
 	Fix    string `json:"fix"` // what to do next; "" only for a row that is ok, or that nothing can change
+	// Review is the project's review strategy, on the "Review strategy" row only (0.54.0): the values its words say.
+	Review *config.ReviewStrategy `json:"review,omitzero"`
 }
 
 func row(id, title, status, detail, fix string) Row {

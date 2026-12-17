@@ -99,7 +99,8 @@ export interface FactoryLimits {
   poll_seconds: number;
 }
 
-export type ReviewOutcome = "APPROVED" | "AWAITING_HUMAN" | "REJECTED" | "ESCALATE";
+/** NOTES_TO_FIX (0.54.0): the panel approved, and its notes go back to the builder once; never a rejection, and no round is used. */
+export type ReviewOutcome = "APPROVED" | "AWAITING_HUMAN" | "REJECTED" | "ESCALATE" | "NOTES_TO_FIX";
 /** NEEDS_PERSON (0.29.0): a check nothing could prove and nothing failed; the ticket stops for a person, it is not a failure. */
 export type VerificationStatus = "PASS" | "FAIL_WITH_EVIDENCE" | "INCOMPLETE_EVIDENCE" | "NEEDS_PERSON";
 export type TargetKind = "scenario" | "matrix rule" | "holdout" | "design mock";

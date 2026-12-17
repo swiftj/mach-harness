@@ -36,7 +36,9 @@ type BuiltAnswer struct {
 	Format              string   `json:"format,omitzero"`
 	Installed           []string `json:"installed,omitzero"`
 	SuspectedFlaky      []string `json:"suspected_flaky,omitzero"`
-	Next                string   `json:"next"`
+	// ApprovalStands is, after a notes pass that changed no code, the approval in force again (0.54.0).
+	ApprovalStands string `json:"approval_stands,omitzero"`
+	Next           string `json:"next"`
 }
 
 func (a *BuiltAnswer) Words() string {
@@ -75,6 +77,7 @@ func (s *station) Finish(b *core.Build, entryPoints, dir string) (*BuiltAnswer, 
 	if len(pending) > 0 {
 		problems = append(problems, "Tasks not done: "+strings.Join(pending, ", ")+".")
 	}
+	problems = append(problems, notesProblems(b)...)
 	dirty := b.ChangedFiles()
 	if len(dirty) > 0 {
 		problems = append(problems, fmt.Sprintf("Uncommitted changes in the ticket's working copy: %s. Every change belongs to a task, and every task "+
@@ -247,21 +250,54 @@ func (s *station) writeReport(b *core.Build, final *report.Tests, ran *suite.Run
 	if lanework.Record(b) != nil {
 		lanework.ReportLanes(b, r)
 	}
+	notes := b.Record.NotesOpen()
+	if notes {
+		answered := *b.Record.NotesPass
+		answered.Open = false
+		r.NotesPass = &answered
+	}
 	if err := report.Write(b.Root(), r); err != nil {
 		return nil, err
 	}
 	if err := b.UpdateInfo(func(c *work.Cell) error { c.Stage = work.Built; return nil }); err != nil {
 		return nil, err
 	}
+	// The review's notes pass (0.54.0): the answers go to the review station. With no code changed, every note was
+	// answered with a reason and the panel's approval is in force again: no new verification or review.
+	restored := ""
+	if notes {
+		var err error
+		if restored, err = finishNotes(b); err != nil {
+			return nil, err
+		}
+	}
 	if err := b.Save(); err != nil {
 		return nil, err
 	}
 	b.Gate("build.finish", "pass", "", false, nil)
-	b.Log().Exit("build", map[string]any{"outcome": "built", "stage": "built", "tasks": len(r.Tasks), "head": work.Short(r.Head),
-		"deviations": len(r.Deviations), "tests_seen_failing_first": r.SeenFailingFirst})
+	exited := map[string]any{"outcome": "built", "stage": "built", "tasks": len(r.Tasks), "head": work.Short(r.Head),
+		"deviations": len(r.Deviations), "tests_seen_failing_first": r.SeenFailingFirst}
+	next := "Hand the ticket to the verify station. The builder does not verify or review its own work."
+	if notes {
+		exited["notes_pass"] = true
+		if restored != "" {
+			exited["outcome"], exited["stage"] = "notes-answered", string(work.Approved)
+			next = fmt.Sprintf("Every note of round %s is answered with a reason and no code changed, so the panel's approval stands: the "+
+				"ticket goes on to the merge.", b.Record.NotesPass.Round)
+			if restored == "AWAITING_HUMAN" {
+				exited["stage"] = string(work.AwaitingHuman)
+				next = fmt.Sprintf("Every note of round %s is answered with a reason and no code changed, so the panel's approval stands: a "+
+					"person approves the ticket before merge, with the notes and the builder's answers.", b.Record.NotesPass.Round)
+			}
+		} else {
+			next = fmt.Sprintf("Hand the ticket to the verify station. The fix of the review's notes is verified, then reviewed again as a repeat "+
+				"of round %s; it uses no round. The builder does not verify or review its own work.", b.Record.NotesPass.Round)
+		}
+	}
+	b.Log().Exit("build", exited)
 	a := &BuiltAnswer{Status: "BUILT", Report: b.File(report.File), Diff: stat, Tasks: len(r.Tasks), SeenFailingFirst: r.SeenFailingFirst,
 		Deviations: len(r.Deviations), StylingFindings: len(styling), Lint: lint.Status, HumanReviewRequired: r.HumanReviewRequired,
-		Next: "Hand the ticket to the verify station. The builder does not verify or review its own work."}
+		Next: next, ApprovalStands: restored}
 	if formatting.Command != nil {
 		a.Format = formatting.Status
 	}

@@ -70,6 +70,21 @@ func (d *doer) carryOut(t *work.Ticket, item *Ticket, choice Option, key, name s
 			return nil, nil, err
 		}
 		done, what = fmt.Sprintf("%s's approval of %s is recorded.", name, id), "it merges or waits, as the project's merge settings say"
+	case "skip-notes":
+		if r.Station, answer, err = d.station("review", "skip-notes", id, opt("by", name), via); err != nil {
+			return nil, nil, err
+		}
+		done, what = fmt.Sprintf("%s goes on without fixing the review's notes, on %s's word; the panel's approval is in force and the notes stay notes.",
+			id, name), "it merges or waits, as the project's merge settings say"
+		if answer.S("outcome") == "AWAITING_HUMAN" {
+			what = "it waits for a person's approval"
+		}
+	case "fix-notes":
+		if r.Station, _, err = d.station("review", "fix-notes", id, opt("by", name), via); err != nil {
+			return nil, nil, err
+		}
+		done, what = fmt.Sprintf("%s's review notes go back to the builder once, on %s's word; it uses no round.", id, name),
+			"the builder fixes or answers each note, then it is verified and reviewed again"
 	case "send-back":
 		if item.landed == "closed" {
 			// A closed ticket is opened again first: cleanup restores it and moves it to merged. Its refusal is passed on as it is.

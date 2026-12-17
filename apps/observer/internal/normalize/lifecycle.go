@@ -582,7 +582,9 @@ func (l *Lifecycle) data(ev *event.Event, typ, station string, in map[string]any
 			d["text"] = true
 		}
 	case "review.decided":
-		require(ev, d, "outcome", enum(get("decision"), "APPROVED", "AWAITING_HUMAN", "REJECTED", "ESCALATE"), "REJECTED")
+		// Revision 13 (0.54.0): NOTES_TO_FIX, a round the panel approved whose notes go back to the builder once. Not a
+		// rejection: it uses no judging round, and the review of the fix is a repeat of the same round.
+		require(ev, d, "outcome", enum(get("decision"), "APPROVED", "AWAITING_HUMAN", "REJECTED", "ESCALATE", "NOTES_TO_FIX"), "REJECTED")
 		require(ev, d, "approvals", intOrNil(get("approvals")), int64(0))
 		require(ev, d, "approvals_needed", intOrNil(get("needed")), int64(0))
 		votes := map[string]any{}

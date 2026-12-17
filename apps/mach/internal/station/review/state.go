@@ -70,6 +70,7 @@ type round struct {
 	folder  string // review/round-<loop+1>, or its latest repeat
 	packet  *Packet
 	work    string
+	pass    *work.NotesPass // a notes pass this round begins, written with its stage
 }
 
 // load reads the ticket for review. Refused under no-cell when MACH has no work for it here.
@@ -220,6 +221,9 @@ func (r *round) stageTo(stage work.Stage, outcome string) error {
 	cell, err := r.t.Update(func(c *work.Cell) error {
 		c.Stage = stage
 		c.Review = outcome
+		if r.pass != nil {
+			c.NotesPass = r.pass
+		}
 		return nil
 	})
 	if err == nil {

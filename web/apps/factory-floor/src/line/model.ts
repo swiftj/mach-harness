@@ -410,6 +410,9 @@ function revisionWhy(cell: CellState): string | null {
       : `A person started work on it again. The builder is fixing what the last round found, in round ${roundNow(cell)}.`;
   }
   if (lastReview?.humanSentBack && reviewAt >= verifyAt) return `${PersonWords(approverName(cell.ticketId, lastReview.round, "sent-back", lastReview.humanSentBack.by))} sent it back in round ${roundName(cell, lastReview.round)}. The builder is working on their reason.`;
+  if (lastReview && lastReview.outcome === "NOTES_TO_FIX" && reviewAt >= verifyAt) {
+    return `Review approved round ${roundName(cell, lastReview.round)}. Fixing the review's notes, once; no round is used.`;
+  }
   if (lastReview && lastReview.outcome === "REJECTED" && reviewAt >= verifyAt) {
     const blockers = lastReview.findings.filter((f) => f.severity === "blocker" && !f.outvoted && !f.advisory).length;
     return `Review rejected round ${roundName(cell, lastReview.round)}${blockers ? ` with ${blockers} blocking finding${blockers === 1 ? "" : "s"}` : ""}. The builder is fixing what it found.`;
@@ -473,6 +476,9 @@ export function reviewOfVisit(cell: Pick<CellState, "visits" | "reviews">, v: St
 export function visitRoundWords(cell: (Pick<CellState, "visits" | "reviews"> & Partial<Pick<CellState, "round" | "stage" | "carriedOn" | "roundBase" | "roundMax">>) | null, v: StationVisit): string {
   const repeat = cell && v.station === "review" ? (reviewOfVisit(cell, v)?.repeat ?? 0) : 0;
   const n = cell?.carriedOn?.length ? roundAt({ round: cell.round ?? v.round, stage: cell.stage ?? "building", carriedOn: cell.carriedOn }, v.round, v.enteredAt) : v.round;
+  // 0.54.0: the review of the notes' fix repeats the round that approved with notes.
+  const afterNotes = repeat > 0 && cell?.reviews.some((r) => r.round === v.round && (r.repeat ?? 0) === repeat - 1 && r.outcome === "NOTES_TO_FIX");
+  if (afterNotes) return `round ${n}, after fixing the review's notes (no judging round used)`;
   return repeat > 0 ? `round ${n}, repeat ${repeat} (no judging round used)` : `round ${n}`;
 }
 

@@ -41,7 +41,7 @@ if (!tickets.length) {
 const USABLE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$/
 const MAX_AT_ONCE = 8 // the belt's own fixed maximum, whatever a relay reports
 
-const MAX_STEPS = 16 // three judging rounds need at most 11 steps; this is a backstop
+const MAX_STEPS = 19 // three judging rounds need at most 11 steps, and a review notes pass three more; this is a backstop
 const PHASE = { audit: 'Preflight', groom: 'Groom', plan: 'Groom', build: 'Build', 'build-lanes': 'Build', revise: 'Build', 'resolve-main': 'Build', verify: 'Verify', review: 'Review', merge: 'Wrap up', cleanup: 'Wrap up' }
 const text = { type: 'string' }
 // The fixed set of steps mach names and of workers the factory ships, by both their names: mach-builder in a project

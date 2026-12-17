@@ -65,3 +65,28 @@ func (s *session) checkExtraSeats() []Row {
 	return []Row{row(id, title, Warn, strings.Join(said, " ")+" "+detail,
 		"Install each missing skill in the project's .claude/skills, or correct the seat under review.extra_seats in .factory/config.json.")}
 }
+
+// checkReviewStrategy says, always, what this project's review does (0.54.0): review.fix_notes and what it means, any
+// tier that differs, the round limit, who approves before merge, whether the merge waits for a person's review, and the
+// project's own seats. Its JSON carries the values. A fix_notes value MACH does not know reads as none and makes the row
+// a warning that says what to set.
+func (s *session) checkReviewStrategy() []Row {
+	const id, title = "review.strategy", "Review strategy"
+	strategy := s.cfg.Strategy()
+	if s.factory && s.cfgOK {
+		if _, problems, err := config.Read(s.project); err == nil {
+			for _, p := range problems {
+				if strings.HasSuffix(p.Setting, ".fix_notes") || p.Setting == "review.fix_notes" {
+					strategy.Problems = append(strategy.Problems, p.Sentence())
+				}
+			}
+		}
+	}
+	status := OK
+	if len(strategy.Problems) > 0 {
+		status = Warn
+	}
+	r := row(id, title, status, strategy.Sentences(), config.StrategyFix)
+	r.Review = &strategy
+	return []Row{r}
+}

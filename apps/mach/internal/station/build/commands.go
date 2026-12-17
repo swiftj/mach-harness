@@ -78,6 +78,7 @@ type Options struct {
 	EntryPoints string
 
 	Done, Abort, Again, PersonResolved bool
+	Changed                            bool // answer-note: the note was answered by changing the code
 	Cannot                             string
 
 	Grant       *int
@@ -222,6 +223,12 @@ func (s *station) verbs() []verb {
 			flags: func(fs *flag.FlagSet, o *Options) {
 				fs.StringVar(&o.Findings, "findings", "", "file holding the reviewers' findings; copied into the ticket's folder")
 			}, run: s.runRevise},
+		{name: "answer-note", summary: "answer one note of the review's notes pass: the code changed, or why it stays as it is; uses no round",
+			args: "<ticket> <n>", minArgs: 2,
+			flags: func(fs *flag.FlagSet, o *Options) {
+				fs.BoolVar(&o.Changed, "changed", false, "the note is answered by a change to the code")
+				optFlag(fs, &o.Reason, "reason", "why the code stays as it is, in one or two sentences")
+			}, run: s.runAnswerNote},
 		{name: "carry-on", summary: "a person carries a stopped ticket on: one more round on the same branch", args: "<ticket>",
 			flags: func(fs *flag.FlagSet, o *Options) {
 				optFlag(fs, &o.By, "by", "the person who carries it on")

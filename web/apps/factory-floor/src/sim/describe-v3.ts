@@ -260,7 +260,7 @@ function sentenceOf(event: AnyV3Event | UnknownV3Event): string {
     case "review.verdict_submitted":
       return `${who}: the ${seatInWords(e.data.seat)} seat${e.data.advisory === true ? ", advisory," : ""} voted ${e.data.vote === "APPROVE" ? "to approve" : e.data.vote === "REJECT" ? "to reject" : plainWords(String(e.data.vote)).toLowerCase()}.`;
     case "review.decided":
-      return `${who}: the review ${e.data.outcome === "APPROVED" ? "approved it" : e.data.outcome === "REJECTED" ? "rejected it" : e.data.outcome === "AWAITING_HUMAN" ? "approved it, and a person must approve too" : e.data.outcome === "ESCALATE" ? "stopped it for a person" : `decided (${plainWords(String(e.data.outcome)).toLowerCase()})`} (${reviewCount(e.data)}).`;
+      return `${who}: the review ${e.data.outcome === "APPROVED" ? "approved it" : e.data.outcome === "NOTES_TO_FIX" ? "approved it, and the builder fixes the review's notes once" : e.data.outcome === "REJECTED" ? "rejected it" : e.data.outcome === "AWAITING_HUMAN" ? "approved it, and a person must approve too" : e.data.outcome === "ESCALATE" ? "stopped it for a person" : `decided (${plainWords(String(e.data.outcome)).toLowerCase()})`} (${reviewCount(e.data)}).`;
     case "review.finding":
       return `${who}: the ${seatInWords(e.data.seat)} seat found ${e.data.advisory === true ? (e.data.severity === "blocker" ? "an advisory blocker" : "an advisory note") : e.data.severity === "blocker" ? "a blocker" : "a note"}: ${closed(String(e.data.title ?? ""))}`;
     case "human.approval_recorded":

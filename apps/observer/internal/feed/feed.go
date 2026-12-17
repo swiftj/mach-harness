@@ -29,8 +29,9 @@ const SchemaVersion = 3
 // gate.evaluated's lane and the task J-T01, additive; 10 (0.29.0): gate.evaluated's status NEEDS_PERSON, additive; 11 (0.37.0): the cell-lifecycle kinds
 // ticket.parked and ticket.unparked, additive; 12 (0.52.0): a project's extra review seats by name,
 // and the advisory marks on review.round_started, review.verdict_submitted, review.decided and
-// review.finding, additive).
-const SchemaRevision = 12
+// review.finding, additive; 13 (0.54.0): review.decided's outcome NOTES_TO_FIX, the review's notes pass,
+// additive).
+const SchemaRevision = 13
 
 // Errors a Log read returns.
 var (

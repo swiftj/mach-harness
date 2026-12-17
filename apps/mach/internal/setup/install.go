@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"mach/internal/cli"
+	"mach/internal/config"
 	"mach/internal/refusal"
 	"mach/internal/store"
 )
@@ -73,6 +74,9 @@ type Install struct {
 	Next       []string `json:"next"`
 	// MergeMethod is merge.method as this install chose or kept it, and why; absent without the scaffold.
 	MergeMethod *MergeChoice `json:"merge_method,omitzero"`
+	// Review is the project's review strategy as its settings make it (0.54.0): review.fix_notes and the rest; absent
+	// without the scaffold. An install or an upgrade never changes it.
+	Review *config.ReviewStrategy `json:"review,omitzero"`
 }
 
 func (a Install) Words() string {
@@ -292,6 +296,11 @@ func install(c *cli.Call, n Needs, f *installFlags) (any, error) {
 			answer.Notes = append(answer.Notes, mergeSaid.note)
 		}
 		answer.MergeMethod = merge
+		if cfg, _, err := config.Read(project); err == nil {
+			strategy := cfg.Strategy()
+			answer.Notes = append(answer.Notes, strategy.InstallLine())
+			answer.Review = &strategy
+		}
 		if !fresh {
 			if note := defaultSettings(project, fsys, s.dry); note != "" {
 				answer.Notes = append(answer.Notes, note)

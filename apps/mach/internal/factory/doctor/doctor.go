@@ -110,6 +110,7 @@ func Diagnose(ctx context.Context, in Input, n Needs, opts Options) *Report {
 	add("models", "Models this account can use", func() []Row { return s.checkModels(ctx) })
 	add("models.build", "The builder's model", s.checkBuilderModel)
 	add("review.extra_seats", "The project's own review seats", s.checkExtraSeats)
+	add("review.strategy", "Review strategy", s.checkReviewStrategy)
 
 	r := &Report{Project: s.project, Checks: rows, Created: s.created}
 	if r.Created == nil {

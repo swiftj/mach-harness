@@ -719,3 +719,21 @@ func TestAnExistingProjectsMergeMethodIsNeverChanged(t *testing.T) {
 		}
 	}
 }
+
+// 0.54.0: install says the project's review strategy, new and upgraded alike, and never changes review.fix_notes.
+func TestInstallSaysTheReviewStrategyAndAnUpgradeKeepsIt(t *testing.T) {
+	w := newWorld(t, "0.50.0")
+	a := w.install()
+	contains(t, joined(a.Notes), `review   review.fix_notes is "none": notes are recorded and never hold a ticket; set it to "important"`)
+	if a.Review == nil || a.Review.FixNotes != "none" || a.Review.MaxLoops != 3 {
+		t.Fatalf("%+v", a.Review)
+	}
+	contains(t, w.p.Read(configDest), `"fix_notes": "none"`)
+	w.p.Write(configDest, "{\n  \"review\": {\"fix_notes\": \"important\"}\n}\n")
+	a = w.install()
+	contains(t, joined(a.Notes), `review   review.fix_notes is "important": important notes are fixed before a ticket goes on, once per ticket`)
+	contains(t, w.p.Read(configDest), `"fix_notes": "important"`)
+	if a.Review == nil || a.Review.FixNotes != "important" {
+		t.Fatalf("%+v", a.Review)
+	}
+}

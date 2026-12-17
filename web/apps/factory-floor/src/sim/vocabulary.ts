@@ -93,6 +93,7 @@ export const STAGE_TRANSITIONS: ReadonlyArray<{ from: CellStage | null; to: Cell
   { from: "verified", to: "approved", by: "mach review tally (APPROVED)" },
   { from: "verified", to: "awaiting-human", by: "mach review tally (AWAITING_HUMAN)" },
   { from: "verified", to: "built", by: "mach review tally (REJECTED)" },
+  { from: "verified", to: "built", by: "mach review tally (NOTES_TO_FIX)" },
   { from: "verified", to: "blocked", by: "mach review tally (ESCALATE)" },
   { from: "awaiting-human", to: "approved", by: "mach review approve-human" },
   { from: "approved", to: "built", by: "mach merge run (approval void, or suite fails after revalidation)" },

@@ -1267,7 +1267,7 @@ func (t *Ticket) setAsideBuild(c cliContext, cell *Cell, reason string, stage St
 // ticket (in cell and on disk), and returns the names moved. Nothing when the ticket was never judged.
 func (t *Ticket) keepJudgingAside(cell *Cell, keep string) ([]string, error) {
 	names := []string{"evidence", "review", roundsFile, "verify-start.json", "verify-records.json", "entry-points.md"}
-	for _, pattern := range []string{"review-findings-*.md", "person-guidance-*.md"} {
+	for _, pattern := range []string{"review-findings-*.md", "review-notes-*.md", "person-guidance-*.md"} {
 		found, _ := filepath.Glob(t.Path(pattern))
 		for _, f := range found {
 			names = append(names, filepath.Base(f))
@@ -1288,6 +1288,7 @@ func (t *Ticket) keepJudgingAside(cell *Cell, keep string) ([]string, error) {
 	}
 	clear := func(c *Cell) {
 		c.Review, c.ProvenAfterRelease = "", nil
+		c.FreshReviewLife() // the new build is reviewed from the start, so one notes pass may be made again (0.54.0)
 		if !c.Verification.IsZero() {
 			c.Verification = Cleared
 		}

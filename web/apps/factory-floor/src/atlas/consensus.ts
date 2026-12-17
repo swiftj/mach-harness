@@ -29,6 +29,7 @@ function roundOf(scene: Scene, gate: GateState): ReviewRoundState | undefined {
 
 function outcomeWords(round: ReviewRoundState | undefined): string | null {
   if (!round?.outcome) return null;
+  if (round.outcome === "NOTES_TO_FIX") return "the panel approved; the builder is fixing the review's notes, once, using no round";
   return round.outcome === "AWAITING_HUMAN" ? "the panel approved; a person must approve next at the person's approval gate" : `the panel ${round.outcome === "APPROVED" ? "approved" : round.outcome === "REJECTED" ? "rejected it" : round.outcome === "ESCALATE" ? "stopped it for a person" : "decided"}`;
 }
 

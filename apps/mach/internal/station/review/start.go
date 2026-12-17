@@ -214,8 +214,18 @@ func (s *Station) Start(ctx context.Context, t *work.Ticket) (*Started, error) {
 		return nil, err
 	}
 
-	// After the first round, reviewers judge the fix, not the whole ticket again.
-	earlier := readPacket(t.Path("review", "round-"+itoa(r.loop)))
+	// After the first round, reviewers judge the fix, not the whole ticket again. The review of a notes pass's fix
+	// (0.54.0) is a repeat of the round that approved with notes, and judges the fix from that round.
+	earlierFolder := t.Path("review", "round-"+itoa(r.loop))
+	notesFix := r.notesFixRound()
+	if notesFix != nil {
+		if folders := roundFolders(t.Dir, r.loop+1); len(folders) > 1 && label(folders[len(folders)-2]) == notesFix.Label {
+			earlierFolder = folders[len(folders)-2]
+		} else if label(earlierFolder) != notesFix.Label {
+			notesFix = nil // the fix failed verification and a regular revision followed: this round is not a repeat
+		}
+	}
+	earlier := readPacket(earlierFolder)
 	var delta *Delta
 	// A re-review after the merge station found that what landed on main touches the same ground (M13): the whole
 	// ticket is judged on the merged result, never a delta, and the reviewers are told why they look again.
@@ -228,14 +238,14 @@ func (s *Station) Start(ctx context.Context, t *work.Ticket) (*Started, error) {
 	}
 	// The first round of a follow-on fix judges the fix itself; the round before it judged what landed.
 	firstFix := follow != nil && (earlier == nil || earlier.FollowOn == nil || earlier.FollowOn.Landing != follow.Landing)
-	if recheck == nil && !firstFix && r.loop > 0 && earlier != nil && earlier.Head != "" && earlier.Head != head {
+	if recheck == nil && !firstFix && (r.loop > 0 || notesFix != nil) && earlier != nil && earlier.Head != "" && earlier.Head != head {
 		since := r.deltaStart(ctx, earlier.Head, head)
 		deltaPath := filepath.Join(r.folder, "delta.patch")
 		if err := store.WriteFile(deltaPath, []byte(gitRaw(ctx, r.work, "diff", since+".."+head)), 0o644); err != nil {
 			return nil, err
 		}
 		blocked := map[string]bool{}
-		files, _ := filepath.Glob(t.Path("review", "round-"+itoa(r.loop), "votes", "*.json"))
+		files, _ := filepath.Glob(filepath.Join(earlierFolder, "votes", "*.json"))
 		for _, f := range files {
 			var v Vote
 			if store.Read(f, &v) == nil {
@@ -253,8 +263,13 @@ func (s *Station) Start(ctx context.Context, t *work.Ticket) (*Started, error) {
 		}
 	}
 	earlierFindings := []string{}
-	if previous := t.Path("review", "round-"+itoa(r.loop), "findings.md"); isFile(previous) {
+	if previous := filepath.Join(earlierFolder, "findings.md"); isFile(previous) {
 		earlierFindings = append(earlierFindings, previous)
+	}
+	if notesFix != nil {
+		if notes := t.Path(filepath.FromSlash(notesFix.Findings)); isFile(notes) {
+			earlierFindings = append(earlierFindings, notes)
+		}
 	}
 	verifyFindings, _ := filepath.Glob(t.Path("evidence", "previous-*", "findings.md"))
 	sort.Strings(verifyFindings)
@@ -309,11 +324,14 @@ func (s *Station) Start(ctx context.Context, t *work.Ticket) (*Started, error) {
 	p.Proof = r.packetProof()
 	p.OwedAfterRelease = r.packetAfterRelease()
 	p.ExtraSeatsSaid = extraSaid
+	if notesFix != nil {
+		p.NotesPass = r.packetNotes(notesFix)
+	}
 	if span != "" {
 		p.Size, p.Large = r.packetSize(ctx, baseline, head)
 	}
 	if delta != nil {
-		r.carryScanAnswers(found, earlier)
+		r.carryScanAnswers(found, earlier, earlierFolder)
 	}
 	found.AnsweringSeat = rules.panel[0].Role
 	if slices.ContainsFunc(rules.panel, func(s Seat) bool { return s.Role == "security" }) {
@@ -640,13 +658,13 @@ func (r *round) scannerReports() []string {
 
 // carryScanAnswers: in a later round only what is new since the previous round needs an answer. An item that round's
 // answering seat answered (or carried) keeps that answer, marked with the round it was given in.
-func (r *round) carryScanAnswers(found *ScanFound, earlier *Packet) {
+func (r *round) carryScanAnswers(found *ScanFound, earlier *Packet, folder string) {
 	if earlier == nil || earlier.SecurityScan == nil {
 		return
 	}
 	before := earlier.SecurityScan
 	var vote Vote
-	_, _ = store.ReadOr(r.t.Path("review", "round-"+itoa(r.loop), "votes", before.AnsweringSeat+".json"), &vote)
+	_, _ = store.ReadOr(filepath.Join(folder, "votes", before.AnsweringSeat+".json"), &vote)
 	given := map[string]ScanAnswer{}
 	if vote.ScanAnswers != nil {
 		for _, a := range append(append([]ScanAnswer{}, vote.ScanAnswers.Secrets...), vote.ScanAnswers.Dependencies...) {

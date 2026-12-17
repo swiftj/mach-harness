@@ -481,7 +481,7 @@ func cellSpans(b *spanBuilder, s *State, c *Cell) {
 	for _, n := range order {
 		r := rounds[n]
 		reason := "completed"
-		if r.outcome != "" && r.outcome != "APPROVED" && r.outcome != "AWAITING_HUMAN" {
+		if r.outcome != "" && r.outcome != "APPROVED" && r.outcome != "AWAITING_HUMAN" && r.outcome != "NOTES_TO_FIX" {
 			reason = "failed"
 		}
 		if sp := b.add("round", "gate:"+t+"/round#"+itoa(&n), cellRef, cellRef, with("round", itoa(&n)), r.start, r.end, r.outcome, reason, false, ""); sp != nil {
