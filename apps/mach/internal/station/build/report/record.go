@@ -69,6 +69,9 @@ type Report struct {
 	CommandsChangedAfterFinish []jsontext.Value `json:"commands_changed_after_finish,omitzero"`
 	Reopened                   jsontext.Value   `json:"reopened,omitzero"`
 
+	// NotesPass is the review's notes pass this build answered (0.54.0): each note and the builder's answer.
+	NotesPass *core.NotesWork `json:"notes_pass,omitzero"`
+
 	Rest store.Rest `json:"-"`
 }
 

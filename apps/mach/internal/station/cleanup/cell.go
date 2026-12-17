@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"fmt"
+	"mach/internal/work"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -56,6 +57,9 @@ type cellView struct {
 	ADRReplans     jsontext.Value   `json:"adr_replans"`
 	CleanupRemoval jsontext.Value   `json:"cleanup_removal"`
 	LandedBefore   []jsontext.Value `json:"landed_before"` // each earlier landing a person sent back
+	// The review's notes passes (0.54.0): this life's, and those of earlier lives of review.
+	NotesPass         *work.NotesPass  `json:"notes_pass"`
+	NotesPassesBefore []work.NotesPass `json:"notes_passes_before"`
 }
 
 type productView struct {

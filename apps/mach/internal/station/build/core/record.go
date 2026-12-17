@@ -85,11 +85,52 @@ type Record struct {
 
 	CommandChanges []jsontext.Value `json:"command_changes,omitzero"`
 	Brief          *Brief           `json:"brief,omitzero"`
+	// NotesPass is the review's notes pass at this station (0.54.0): the notes the panel approved with, and the
+	// builder's answer to each. Open while the pass is under way; the finish records the answers with the review station.
+	NotesPass *NotesWork `json:"notes_pass,omitzero"`
 
 	UpdatedAt string `json:"updated_at,omitzero"`
 
 	Rest store.Rest `json:"-"`
 }
+
+// NotesWork is a notes pass at the build station: the panel approved a round with notes the project (or a person) asks
+// to have fixed once, and the builder answers each, by changing the code or with its reason for leaving it. A note
+// answered with a reason is neither a deviation nor a gate override: it is the builder's answer, shown to the next
+// review round, to a person approving, on the pull request and in the change record.
+type NotesWork struct {
+	Round    string       `json:"round"`    // the label of the review round that approved with the notes
+	Findings string       `json:"findings"` // the notes, in the ticket's folder (review-notes-<round>.md)
+	Head     string       `json:"head"`     // the commit the panel approved
+	Loop     int          `json:"loop"`
+	Notes    []NoteRef    `json:"notes"`
+	Answers  []NoteAnswer `json:"answers"`
+	Open     bool         `json:"open"`
+	Rest     store.Rest   `json:"-"`
+}
+
+// NoteRef is one note of a notes pass, as the builder answers it.
+type NoteRef struct {
+	N      int        `json:"n"`
+	Seat   string     `json:"seat"`
+	Weight string     `json:"weight"`
+	Title  string     `json:"title"`
+	File   *string    `json:"file"`
+	Line   *int       `json:"line"`
+	Rest   store.Rest `json:"-"`
+}
+
+// NoteAnswer is the builder's answer to one note: it changed the code, or it left the code and gave its reason.
+type NoteAnswer struct {
+	N       int        `json:"n"`
+	Changed bool       `json:"changed"`
+	Reason  string     `json:"reason,omitzero"`
+	At      string     `json:"at"`
+	Rest    store.Rest `json:"-"`
+}
+
+// NotesOpen reports whether a notes pass is under way.
+func (r *Record) NotesOpen() bool { return r.NotesPass != nil && r.NotesPass.Open }
 
 // Audit is the readiness audit as the start read it.
 type Audit struct {

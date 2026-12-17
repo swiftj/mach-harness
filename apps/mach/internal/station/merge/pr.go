@@ -418,7 +418,7 @@ func (j *job) approvingFindings() (int, []finding) {
 		f    record.V
 	}
 	var found []pair
-	names, _ := filepath.Glob(j.t.Path("review", fmt.Sprintf("round-%d", number), "votes", "*.json"))
+	names, _ := filepath.Glob(filepath.Join(j.approvingFolder(number), "votes", "*.json"))
 	sort.Strings(names)
 	for _, name := range names {
 		seat := strings.TrimSuffix(filepath.Base(name), ".json")
@@ -450,8 +450,20 @@ func (j *job) approvingFindings() (int, []finding) {
 	return number, out
 }
 
+// approvingFolder is the folder of the round that approved: the one its findings are in, which for a repeat of a round
+// (round-N.1, such as the review of a notes pass's fix) is not round-N.
+func (j *job) approvingFolder(number int) string {
+	folder := j.t.Path("review", fmt.Sprintf("round-%d", number))
+	if f := j.decision.Get("findings").S(); filepath.Base(f) == "findings.md" && strings.HasPrefix(f, j.t.Path("review")+string(filepath.Separator)) {
+		if dir := filepath.Dir(f); strings.HasPrefix(filepath.Base(dir), fmt.Sprintf("round-%d", number)) {
+			folder = dir
+		}
+	}
+	return folder
+}
+
 func (j *job) nitsDropped(number int) int {
-	names, _ := filepath.Glob(j.t.Path("review", fmt.Sprintf("round-%d", number), "votes", "*.json"))
+	names, _ := filepath.Glob(filepath.Join(j.approvingFolder(number), "votes", "*.json"))
 	total := 0
 	for _, name := range names {
 		if n, ok := loadV(name).Get("nits_dropped").Int(); ok && n > 0 {
@@ -695,7 +707,51 @@ func (j *job) reviewBody(number int, head string, inline, listed []finding, hidd
 		lines = append(lines, "", fmt.Sprintf("%d more nit%s the reviewers listed %s not kept: the review station keeps a few per reviewer.",
 			dropped, plural(dropped, "", "s"), plural(dropped, "was", "were")))
 	}
-	return strings.Join(lines, "\n")
+	return strings.Join(append(lines, j.notesPassLines()...), "\n")
+}
+
+// notesPassLines are the ticket's notes pass for the pull request (0.54.0): which notes went back to the builder once,
+// and how each was answered, the builder's reason quoted as it may leave the machine.
+func (j *job) notesPassLines() []string {
+	pass := j.cell.NotesPass
+	if pass == nil {
+		return nil
+	}
+	d := loadV(j.t.Path("review", "round-"+pass.Label, "decision.json")).Get("notes_pass")
+	if !d.Obj() {
+		return nil
+	}
+	notes := d.Get("notes").Objects()
+	lines := []string{"", fmt.Sprintf("The review's notes pass: the panel approved round %s with %d note%s this project asks to have fixed once, "+
+		"before the change went on. It was not a rejection.", pass.Label, len(notes), plural(len(notes), "", "s"))}
+	if pass.Status == work.NotesSkipped {
+		return append(lines, "A person let it go on without fixing them; the notes stayed notes.")
+	}
+	answers := map[int]record.V{}
+	for _, a := range d.Get("answers").Objects() {
+		if k, ok := a.Get("n").Int(); ok {
+			answers[k] = a
+		}
+	}
+	if len(answers) == 0 {
+		return lines
+	}
+	for _, note := range first(notes, maxPostedFindings) {
+		k, _ := note.Get("n").Int()
+		title, _ := rules.BoundText(note.Get("title").S(), titleLimit, true)
+		line := fmt.Sprintf("- %d. **%s** (%s): ", k, record.Unlink(title), note.Get("seat").S())
+		switch a, ok := answers[k]; {
+		case !ok:
+			line += "no answer recorded."
+		case a.Get("changed").True():
+			line += "fixed in this change."
+		default:
+			reason, _ := rules.BoundText(a.Get("reason").S(), detailLimit, true)
+			line += "left as it is, with the builder's reason: " + record.Unlink(reason)
+		}
+		lines = append(lines, line)
+	}
+	return lines
 }
 
 // ---- landing through a pull request ----

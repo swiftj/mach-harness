@@ -7,6 +7,7 @@ import { approverName, eventTypeWords, gateStateWords, outcomeWords, personWords
 /** The stations' own outcome words (mach review, mach verify) in plain words; the raw word stays beside them. */
 const STATION_OUTCOME_WORDS: Readonly<Record<string, string>> = {
   AWAITING_HUMAN: "review approved; waiting for a person's approval",
+  NOTES_TO_FIX: "review approved; fixing the review's notes, no round used",
   APPROVED: "approved",
   REJECTED: "rejected",
   ESCALATE: "stopped for a person",
@@ -256,6 +257,11 @@ export const GATE_REASON_WORDS: Readonly<Record<string, string>> = {
   "secret-in-reason": "the reason given looks like it holds a secret",
   "no-baseline-not-allowed": "the project has a test suite, so its tests must pass",
   "not-revising": "tasks are added only in a revision round",
+  "no-notes-pass": "the ticket is not fixing a review's notes",
+  "note-unknown": "there is no note by that number",
+  "reason-too-long": "the reason was longer than one or two sentences",
+  "notes-pass-made": "the ticket already had its review's notes fixed once",
+  "no-notes": "the round holds no important note to fix",
   "plan-empty": "the plan has no tasks",
   "spec-uncommitted": "the slice's spec is not committed yet",
   "no-history": "the repository has no commits yet",

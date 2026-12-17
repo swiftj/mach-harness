@@ -73,10 +73,20 @@ func (l *lister) record(id, state string, step explain.Step, report *explain.Rep
 			facts.ApprovalReasons = append(facts.ApprovalReasons, explain.Clean(reason, 200))
 		}
 		facts.Size = sizeFact(explain.RoundFolder(t.Dir, decision))
+		if c, err := t.Cell(); err == nil {
+			facts.NotesPass = review.NotesFactOf(t, c)
+		}
 		if isFile(findings) {
 			showFirst(findings)
 			options = append(options, option("approve", "Approve the change",
 				"The review station records the person's approval of this round, and the line carries the ticket on to its next step.", "approve "+id, false))
+			// 0.54.0: the round's important notes fixed first, once, using no round (the setting being off, or this life's
+			// pass made earlier, is why they were not).
+			if n := review.NotesOffer(t); n > 0 {
+				options = append(options, option("fix-notes", "Have the notes fixed first", fmt.Sprintf("The builder fixes or answers each of the "+
+					"round's %d important notes once, using no round: the change is verified and reviewed again and comes back for approval.", n),
+					"decide do "+id+" fix-notes", false))
+			}
 		} else {
 			// A person approves only after reading what the panel found. A missing findings file is not rewritten here;
 			// sending it back gets a new round with new findings.
@@ -93,6 +103,19 @@ func (l *lister) record(id, state string, step explain.Step, report *explain.Rep
 				"with the reason as the finding and the guidance."
 		}
 		options = append(options, option("send-back", "Send it back", does, fmt.Sprintf(`send-back %s "<why>"`, id), true), abandonOption(id, ""))
+	case "notes-pass":
+		if c, err := t.Cell(); err == nil {
+			facts.NotesPass = review.NotesFactOf(t, c)
+			if facts.NotesPass != nil && isFile(facts.NotesPass.File) {
+				showFirst(facts.NotesPass.File)
+			}
+		}
+		o := option("wait", "Let the builder fix them", "Nothing changes: the builder fixes or answers each note once, then the change is verified "+
+			"and reviewed again. It uses no round.", "", false)
+		o.Recommended = true
+		options = append(options, o, option("skip-notes", "Go on without fixing them", "The review station records the person's word under "+
+			"their name, and the panel's approval of the round is in force again: the ticket goes on to the merge, or to a person's approval where "+
+			"one is needed. The notes stay notes, shown on the pull request and in the change record.", "decide do "+id+" skip-notes", false))
 	case "merge":
 		options = append(options, option("merge", "Merge it now", "The merge station, run for a person, lands exactly the approved commit, or refuses.",
 			"merge "+id, false), abandonOption(id, ""))

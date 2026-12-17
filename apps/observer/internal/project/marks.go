@@ -99,6 +99,8 @@ func verdictWord(v string) string {
 		return "escalated"
 	case "AWAITING_HUMAN":
 		return "awaiting-human"
+	case "NOTES_TO_FIX":
+		return "notes-to-fix" // approved; its notes go back to the builder once (0.54.0), never a rejection
 	}
 	return strings.ToLower(v)
 }

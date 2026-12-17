@@ -163,6 +163,8 @@ function outcomeOf(word: string): StationOutcome {
     case "AWAITING_HUMAN":
     case "awaiting-human":
       return "awaiting-human";
+    case "NOTES_TO_FIX": // approved; the notes go back to the builder once (0.54.0), never a rejection
+      return "approved";
     case "merged":
       return "merged";
     case "archived":
@@ -1394,7 +1396,8 @@ function reviewDecided(input: Scene, e: E<"review.decided">, at: number): Scene 
   const ticket = e.ids.ticket_id;
   const d = e.data;
   const round = e.ids.round ?? s.cells[ticket ?? ""]?.reviews.at(-1)?.round ?? 1;
-  const passed = d.outcome === "APPROVED" || d.outcome === "AWAITING_HUMAN";
+  // NOTES_TO_FIX (0.54.0) is an approval whose notes go back to the builder once: passed, never a failed round.
+  const passed = d.outcome === "APPROVED" || d.outcome === "AWAITING_HUMAN" || d.outcome === "NOTES_TO_FIX";
   // Outvoted blockers follow from the votes and the outcome (contract 12.2): a seat that rejected an approved round.
   const overruled = passed ? (Object.entries(d.votes).filter(([, vote]) => vote === "REJECT").map(([seat]) => seat) as ReviewRoundState["overruledBlockersFrom"][number][]) : [];
   s = withCell(s, ticket, (c) => ({
@@ -1705,7 +1708,7 @@ function seededHistory(input: CellState, c: SnapshotCell, at: number, meta: (unk
   }
   if (!cell.reviews.length && (c.reviews ?? []).length) {
     const reviews: ReviewRoundState[] = (c.reviews ?? []).map((r) => {
-      const outcome = r.outcome === "APPROVED" || r.outcome === "AWAITING_HUMAN" || r.outcome === "REJECTED" || r.outcome === "ESCALATE" ? r.outcome : null;
+      const outcome = r.outcome === "APPROVED" || r.outcome === "AWAITING_HUMAN" || r.outcome === "REJECTED" || r.outcome === "ESCALATE" || r.outcome === "NOTES_TO_FIX" ? r.outcome : null;
       return {
         round: r.round,
         risk: riskOf(r.risk) ?? cell.risk,

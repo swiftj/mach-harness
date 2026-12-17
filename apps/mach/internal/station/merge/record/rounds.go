@@ -291,6 +291,7 @@ func reviewSection(t text, root string, again *follows) []string {
 			}
 			lines = append(lines, "", line)
 		}
+		lines = append(lines, notesPassLines(t, d)...)
 		if sent := d.Get("human_send_back"); sent.Obj() {
 			lines = append(lines, "", fmt.Sprintf("Sent back by a person: %s, recorded %s: \"%s\"", t.one(sent.Get("by"), 80),
 				t.one(sent.Get("recorded_at"), 40), t.one(sent.Get("reason"), ReasonLimit)))
@@ -298,6 +299,53 @@ func reviewSection(t text, root string, again *follows) []string {
 		lines = append(lines, exceptionsLines(t, d)...)
 		lines = append(lines, scanLines(t, d.Get("security_scan"))...)
 		lines = append(lines, "")
+	}
+	return lines
+}
+
+// notesPassLines are a round's notes pass (0.54.0): on the round that approved with notes, what it approved as, the
+// notes that went back to the builder once and how each was answered (fixed, or the builder's reason, quoted); on the
+// round that reviewed the fix, how the earlier notes were answered and how many new notes were left as notes.
+func notesPassLines(t text, d V) []string {
+	var lines []string
+	if n := d.Get("notes_pass"); n.Obj() {
+		notes := n.Get("notes").Objects()
+		who := fmt.Sprintf("the project asks to have them fixed (review.fix_notes is \"%s\")", t.one(n.Get("level"), 20))
+		if n.Get("asked_by").Truthy() {
+			who = t.one(n.Get("asked_by"), 80) + " asked to have them fixed before approving"
+		}
+		lines = append(lines, "", fmt.Sprintf("The panel approved this round (%s) with %d note%s, and %s once, using no round. This was "+
+			"not a rejection.", t.one(d.Get("approved_as"), 30), len(notes), plural(len(notes)), who))
+		if n.Get("skipped_by").Truthy() {
+			lines = append(lines, fmt.Sprintf("%s let the ticket go on without fixing them; the notes stayed notes.", t.one(n.Get("skipped_by"), 80)))
+		}
+		answers := map[int]V{}
+		for _, a := range n.Get("answers").Objects() {
+			if k, ok := a.Get("n").Int(); ok {
+				answers[k] = a
+			}
+		}
+		if len(answers) > 0 {
+			lines = append(lines, "", "The builder's answers:", "")
+			for _, note := range first(notes, MaxFindings) {
+				k, _ := note.Get("n").Int()
+				line := fmt.Sprintf("- %d. %s (%s, %s):", k, t.one(note.Get("title"), TitleLimit), t.one(note.Get("seat"), 40), t.one(note.Get("weight"), 20))
+				switch a, ok := answers[k]; {
+				case !ok:
+					line += " no answer recorded."
+				case a.Get("changed").True():
+					line += " fixed in this change."
+				default:
+					line += fmt.Sprintf(" left as it is: \"%s\"", t.one(a.Get("reason"), NoteLimit))
+				}
+				lines = append(lines, line)
+			}
+		}
+	}
+	if e := d.Get("earlier_notes"); e.Obj() {
+		lines = append(lines, "", fmt.Sprintf("This round reviewed the fix of round %s's notes: of %s notes, the builder changed the code for %s "+
+			"and answered %s with its reason. This round left %s new notes as notes.", t.one(e.Get("round"), 10), t.one(e.Get("notes"), 5),
+			t.one(e.Get("changed"), 5), t.one(e.Get("answered_with_reason"), 5), t.one(e.Get("new_notes"), 5)))
 	}
 	return lines
 }

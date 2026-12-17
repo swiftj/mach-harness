@@ -1689,7 +1689,7 @@
                                                     "human_approval_required"
                                                   ],
                                       "properties": {
-                                                      "outcome": {"enum": ["APPROVED", "AWAITING_HUMAN", "REJECTED", "ESCALATE"]},
+                                                      "outcome": {"enum": ["APPROVED", "AWAITING_HUMAN", "REJECTED", "ESCALATE", "NOTES_TO_FIX"]},
                                                       "approvals": {"type": "integer"},
                                                       "approvals_needed": {"type": "integer"},
                                                       "votes": {

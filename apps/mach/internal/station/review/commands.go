@@ -121,6 +121,30 @@ func (s *Station) Commands() []*cli.Command {
 				}
 				return s.SendBack(c, t, SendBackArgs{By: *f.by, Reason: *f.reason, Via: *f.via, FromPR: f.fromPR.set, Address: f.fromPR.value})
 			}},
+		{name: "skip-notes", summary: "a person lets a ticket about to have its review's notes fixed go on without it (a person's act)",
+			args: "<ticket> --by <name>", changes: true, station: "human-approval",
+			flags: func(fs *flag.FlagSet, f *flags) {
+				f.by = fs.String("by", "", "the name of the person who lets it go on")
+				via(fs, f)
+			},
+			run: func(c *cli.Call, t *work.Ticket, f *flags) (any, error) {
+				if *f.by == "" {
+					return nil, cli.Usagef("--by is required")
+				}
+				return s.SkipNotes(c, t, *f.by, *f.via)
+			}},
+		{name: "fix-notes", summary: "a person deciding on an approved ticket has its review's notes fixed first, using no round (a person's act)",
+			args: "<ticket> --by <name>", changes: true, station: "human-approval",
+			flags: func(fs *flag.FlagSet, f *flags) {
+				f.by = fs.String("by", "", "the name of the person who asks for it")
+				via(fs, f)
+			},
+			run: func(c *cli.Call, t *work.Ticket, f *flags) (any, error) {
+				if *f.by == "" {
+					return nil, cli.Usagef("--by is required")
+				}
+				return s.FixNotesFirst(c, t, *f.by, *f.via)
+			}},
 		{name: "except", summary: "record a person's exception to a vetoing security blocker, for the commit reviewed (a person's act, never unattended)",
 			args: "<ticket> --finding <round>/<seat>/<n> --by <name> --reason <text>", changes: true, station: "review",
 			flags: func(fs *flag.FlagSet, f *flags) {
@@ -156,7 +180,7 @@ func (s *Station) Commands() []*cli.Command {
 	for _, v := range verbs {
 		cmds = append(cmds, s.command(v))
 	}
-	return []*cli.Command{{Name: "review", Summary: "the review panel: start, submit, tally, a person's approval or send-back, exceptions, ratings", Sub: cmds}}
+	return []*cli.Command{{Name: "review", Summary: "the review panel: start, submit, tally, a person's approval or send-back, the notes pass, exceptions, ratings", Sub: cmds}}
 }
 
 // command makes one verb a command. Every review command takes --holder (the holder its step was claimed for) and runs

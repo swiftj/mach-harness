@@ -69,7 +69,7 @@
        "rules": {"type": "array", "items": {"type": "string", "pattern": "^(?:(?:FR|INV|AC)-\\d{2,}|R\\d{1,3})$"}}}}}}},
     {"if": {"properties": {"type": {"const": "review.decided"}}},
      "then": {"properties": {"station": {"const": "review"}, "data": {"required": ["round", "decision", "approvals", "needed", "security_veto"], "properties": {
-       "decision": {"enum": ["APPROVED", "AWAITING_HUMAN", "REJECTED", "ESCALATE"]}, "security_veto": {"type": "boolean"}}}}}},
+       "decision": {"enum": ["APPROVED", "AWAITING_HUMAN", "REJECTED", "ESCALATE", "NOTES_TO_FIX"]}, "security_veto": {"type": "boolean"}}}}}},
     {"if": {"properties": {"type": {"const": "human.approval_recorded"}}},
      "then": {"properties": {"station": {"const": "human-approval"}, "data": {"required": ["round", "decision"]}}}},
     {"if": {"properties": {"type": {"const": "review.exception_recorded"}}},

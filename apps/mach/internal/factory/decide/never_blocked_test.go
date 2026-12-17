@@ -25,7 +25,7 @@ func TestEveryDecisionStateHasAWayForwardAndNeverOffersAbandon(t *testing.T) {
 		"build-gate": "building", "escalated": "blocked", "stuck": "sideways", "bronze": "planned", "stopped": "building", "parked": "blocked",
 		"worker-in-cell": "building", "adr-conflict": "spec-ready", "adr-acceptance": "planned", "adr-fix": "spec-ready", "adr-baseline": "spec-ready",
 		"security-veto": "built", "exception-expired": "approved", "main-conflict": "built", "interrupted": "building", "dependency": "planned",
-		"changes-requested": "pr-open", "landed": "merged", "large-slice": "planned"}
+		"changes-requested": "pr-open", "landed": "merged", "large-slice": "planned", "notes-pass": "built"}
 	if !slices.Equal(slices.Sorted(maps.Keys(stage)), slices.Sorted(maps.Keys(Summary))) {
 		t.Fatalf("a new state is added to this test: %v", slices.Sorted(maps.Keys(Summary)))
 	}

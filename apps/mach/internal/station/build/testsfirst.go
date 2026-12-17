@@ -205,7 +205,7 @@ func plural(n int, one, many string) string {
 // testStretch are the test tasks to do now: the pending [test] tasks in a row from the next task on. Empty when the
 // next task is not a test task, in a lane, or in a revision round (whose tasks answer findings one at a time).
 func testStretch(b *core.Build) []core.Task {
-	if b.Kind == core.LaneBuild || b.Record.Loop > 0 {
+	if b.Kind == core.LaneBuild || b.Record.Loop > 0 || b.Record.NotesOpen() {
 		return nil
 	}
 	var out []core.Task

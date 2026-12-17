@@ -111,15 +111,21 @@ type Models struct {
 
 // ReviewLevel is what review asks of a change at one risk level.
 type ReviewLevel struct {
-	Approvals     int        `json:"approvals"`
-	Reviewers     int        `json:"reviewers"`
-	HumanApproval bool       `json:"human_approval"`
-	Rest          store.Rest `json:"-"`
+	Approvals     int  `json:"approvals"`
+	Reviewers     int  `json:"reviewers"`
+	HumanApproval bool `json:"human_approval"`
+	// FixNotes is review.<tier>.fix_notes (0.54.0): this tier's own review.fix_notes; "" (left out) means the project's.
+	FixNotes string     `json:"fix_notes,omitzero"`
+	Rest     store.Rest `json:"-"`
 }
 
 type Review struct {
 	MaxLoops int `json:"max_loops"`
 	NitCap   int `json:"nit_cap"`
+	// FixNotes is review.fix_notes (0.54.0): "none" (the default) records a round's notes and never holds a ticket;
+	// "important" has the notes of weight important fixed once before an approved ticket goes on; "all" has nits fixed
+	// too. A tier's own fix_notes overrides it for that tier; FixNotesFor reads the one in force (fix_notes.go).
+	FixNotes string `json:"fix_notes"`
 	// LargeChangeLines is how many lines of product code (added and deleted) one review takes in; past it the review
 	// packet says the change is large, and a person's approval is told so. Never a refusal.
 	LargeChangeLines    int      `json:"large_change_lines"`
@@ -604,7 +610,7 @@ func Default() *Config {
 		GitHub: GitHubTickets{StatusComments: true, MonitorAccounts: []jsontext.Value{}}}
 	c.Models = Models{Planning: "fable", Contracts: "opus", Build: "opus", Utility: "haiku", Review: "sonnet", Verify: "sonnet", Audit: "sonnet"}
 	c.Telemetry.MaxGroomedPerPass = 3 // 0.38.1: issue_rules.MAX_GROOMED_PER_PASS
-	c.Review = Review{MaxLoops: 3, NitCap: 5, LargeChangeLines: DefaultLargeChangeLines, SecurityExceptionBy: []string{}, SecurityVeto: true,
+	c.Review = Review{MaxLoops: 3, NitCap: 5, FixNotes: FixNotesNone, LargeChangeLines: DefaultLargeChangeLines, SecurityExceptionBy: []string{}, SecurityVeto: true,
 		High:   ReviewLevel{Approvals: 3, Reviewers: 3, HumanApproval: true},
 		Medium: ReviewLevel{Approvals: 2, Reviewers: 3},
 		Low:    ReviewLevel{Approvals: 1, Reviewers: 1}, ExtraSeats: []ExtraSeat{}}

@@ -118,7 +118,7 @@ func specList(items []work.Dependency) string {
 // NotDeclaredNext is what can be done when the plan does not declare a package the task needs. 0.38.1: build.py
 // not_declared_next.
 func NotDeclaredNext(b *core.Build) string {
-	if b.Record.Loop > 0 {
+	if b.Record.Loop > 0 || b.Record.NotesOpen() {
 		return "In a revision round, add the package by hand in this task's files and the step commits it with them (a manifest the task " +
 			`was not given needs --allow-extra "<why>"), so the reviewers see it.`
 	}

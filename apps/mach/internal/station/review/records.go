@@ -67,8 +67,10 @@ type Packet struct {
 	Size                  *PacketSize     `json:"size,omitzero"`  // the change by kind of file (0.52.0); see size.go
 	Large                 bool            `json:"large,omitzero"` // true when the product code is past review.large_change_lines
 	// ExtraSeatsSaid is one sentence for each of the project's own seats that is not seated, with what to do (0.52.0).
-	ExtraSeatsSaid []string   `json:"extra_seats_said,omitzero"`
-	Rest           store.Rest `json:"-"`
+	ExtraSeatsSaid []string `json:"extra_seats_said,omitzero"`
+	// NotesPass is, for a round that reviews a notes pass's fix (0.54.0), the earlier notes and the builder's answers.
+	NotesPass *PacketNotes `json:"notes_pass,omitzero"`
+	Rest      store.Rest   `json:"-"`
 }
 
 // Seats are the roles on the packet's panel, in its order.
@@ -516,6 +518,13 @@ type Decision struct {
 	ExtraSeats       []ExtraSeatOutcome `json:"extra_seats,omitzero"`
 	AdvisoryFindings int                `json:"advisory_findings,omitzero"`
 	ExtraSeatsSaid   []string           `json:"extra_seats_said,omitzero"`
+
+	// The notes pass (0.54.0, notes.go). ApprovedAs is what the panel's approval was ("APPROVED" or "AWAITING_HUMAN") on
+	// a round whose outcome is NOTES_TO_FIX: recorded, not in force until the notes are answered. NotesPass is that
+	// round's notes and the builder's answers; EarlierNotes, on the round that reviewed the fix, how they were answered.
+	ApprovedAs   *string        `json:"approved_as,omitzero"`
+	NotesPass    *DecisionNotes `json:"notes_pass,omitzero"`
+	EarlierNotes *EarlierNotes  `json:"earlier_notes,omitzero"`
 
 	// A person's exception to a security blocker (M12).
 	Exceptions                []Exception `json:"exceptions,omitzero"`

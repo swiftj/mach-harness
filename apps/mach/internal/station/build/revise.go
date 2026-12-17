@@ -12,6 +12,7 @@ import (
 	"mach/internal/station/build/core"
 	"mach/internal/station/build/lanework"
 	"mach/internal/station/build/mainline"
+	"mach/internal/station/review"
 	"mach/internal/store"
 	"mach/internal/work"
 )
@@ -35,12 +36,18 @@ type ReviseAnswer struct {
 	MainNote        string  `json:"main_note,omitzero"`
 	Suite           string  `json:"suite,omitzero"`
 	TestsAfterMerge *string `json:"tests_after_merge,omitzero"`
-	Next            string  `json:"next,omitzero"`
+	// The review's notes pass (0.54.0): Status is "FIXING_NOTES", no round is used, and Notes are how many to answer.
+	NotesPass bool   `json:"notes_pass,omitzero"`
+	Notes     int    `json:"notes,omitzero"`
+	Next      string `json:"next,omitzero"`
 }
 
 func (a *ReviseAnswer) Words() string {
 	if a.Status == "ESCALATE" {
 		return a.Action
+	}
+	if a.NotesPass {
+		return lines(fmt.Sprintf("Fixing the review's notes: %d to answer, no round used.", a.Notes), "Next: "+a.Next)
 	}
 	out := []string{fmt.Sprintf("Revision round %d started.", a.Round)}
 	if a.SyncedWithMain != nil {
@@ -72,6 +79,10 @@ func (s *station) Revise(b *core.Build, findings string) (*ReviseAnswer, error) 
 	}
 	if b.Info.Stage != work.Built {
 		return nil, refusal.New("wrong-stage", "A revision round starts from a built ticket that review or verification sent back.")
+	}
+	// The review's notes pass (0.54.0) is no new round: it never stops the ticket and never counts toward its rounds.
+	if waiting := review.WaitingNotes(b.Ticket, b.Info); waiting != nil {
+		return s.reviseNotes(b, waiting)
 	}
 	allowance := b.Ticket.Allowance()
 	limit := allowance.Limit(b.Config)

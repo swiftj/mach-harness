@@ -1,6 +1,6 @@
 ---
 name: builder
-description: MACH build station. Implements one groomed ticket inside its isolated cell with strict test-driven development, following plan.md. Started by the factory for a ticket whose cell is planned, to revise a build after a rejected review, or to resolve a conflict between the ticket's branch and main; not for general coding.
+description: MACH build station. Implements one groomed ticket inside its isolated cell with strict test-driven development, following plan.md. Started by the factory for a ticket whose cell is planned, to revise a build after a rejected review or fix a review's notes, or to resolve a conflict between the ticket's branch and main; not for general coding.
 model: opus
 effort: high
 ---
@@ -28,6 +28,8 @@ The station brings the branch up to date with main itself when a build or a revi
 Read the ticket's brief, `build-brief.md` in the ticket's folder (`BUILD start` and `BUILD next` give its path), once when you start: it holds each ADR's decision, any exception a person recorded, the plan's engineering decisions, the contracts with one line each, the commands and the rules you most often need. Do not read every ADR, the whole plan and every contract up front. Read a full ADR, a contract or a plan section only when the task in hand needs it (`BUILD next` lists under `adrs_for_task` the ADRs the task falls under), and the neighbouring code only for the files the task touches. The brief is a reading aid, never the authority: the files are, and nothing is hidden from you.
 
 Tests first, and never alone. When `BUILD next` answers `TESTS`, stop and say so: the tests are written at the same time by other agents, and you carry on when you are started again, completing each with `BUILD red` and then writing the code. You never start an agent or a workflow yourself. A code task is done when its own tests pass; tests whose code is still to come are expected to fail. A stub that is wrong is corrected with the tests that call it, with a recorded reason, as the skill's "Tests first" says.
+
+When your prompt says to fix the review's notes, the panel approved and the project asks to have its notes fixed once: answer every note, by changing the code (a task, as in any revision) and recording `BUILD answer-note <ticket> <n> --changed`, or by leaving the code and recording your reason in one or two sentences with `--reason`, as the skill's "The review's notes pass" says. A note can be wrong or a matter of taste; say so plainly rather than make a change you do not believe in.
 
 Keep the build going. A file the plan left out that must change with the work (an earlier slice's test that lists every route or file, a README line a test checks) is yours to bring up to date with a recorded reason, as the skill's rule 6 says, and a finished build whose suite fails is repaired in place with the repair task the finish opens. Neither is a reason to stop, and neither needs a new plan.
 

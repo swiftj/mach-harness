@@ -2,6 +2,22 @@
 
 What is new in each release, newest first, followed by supported platforms, what you need, upgrading and security notes.
 
+## What changed in 0.54.0
+
+From a software engineer's request: the review panel's non-blocking notes were worth fixing, but the only way to have one fixed was for a person to send the ticket back by hand, every time, and each send-back used one of the ticket's rounds. Now a project can have its notes fixed as part of the cycle. It is off unless you turn it on.
+
+**Have the review's notes fixed**
+
+- **`review.fix_notes`** in `.factory/config.json`: `"none"` (the default) records notes and never holds a ticket; `"important"` has important notes fixed before an approved ticket goes on; `"all"` has nits fixed too. A risk tier may set its own: `review.high.fix_notes`, `review.medium.fix_notes`, `review.low.fix_notes`.
+- **Once per ticket, and no round used.** When the panel approves a round with notes at that level, the ticket goes back to the builder once with those notes. The fix is verified and reviewed again from what changed. Notes that review raises stay notes; only a blocker sends the ticket back. It never counts toward `review.max_loops`, never stops a ticket, and is never counted as a rejection.
+- **The builder may disagree with a note.** For each note it changes the code, or leaves it and says why in a sentence or two. If every note is answered that way and no code changed, the approval stands and the ticket goes on. Every answer is shown to the next review, to you when you approve, on the pull request and in the change record.
+- **You decide.** A ticket about to have its notes fixed can go on without it when you choose "Go on without fixing them" in `/mach decide <ticket>`. With the setting off, approving a ticket with important notes also offers "Have the notes fixed first", which does the same, using no round.
+
+**For engineers**
+
+- **`/mach doctor` says what your review does**: a "Review strategy" row with `review.fix_notes`, any tier that differs, the round limit, who approves before merge, whether the merge waits for a review on the pull request, and your own review seats. `mach install` says the same in one line. An upgrade never changes the setting.
+- The Factory Floor shows a notes pass as "Fixing the review's notes", never as a failed round.
+
 ## What changed in 0.53.0
 
 From a product manager's report: after restructuring a plan into 27 epics and 93 placeholder slices, none of it was visible to anyone else. A slice and its epic reached GitHub only when the slice was marked ready, so the plan lived on one laptop, nobody could help refine it, and a day of planning was lost on a change of machine.

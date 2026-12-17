@@ -35,7 +35,9 @@ func (a *TaskAnswer) Words() string {
 }
 
 // revising reports whether a revision round is under way: the only time tasks are added or edited.
-func revising(b *core.Build) bool { return b.Record.Loop != 0 && b.Info.Stage == work.Building }
+func revising(b *core.Build) bool {
+	return (b.Record.Loop != 0 || b.Record.NotesOpen()) && b.Info.Stage == work.Building
+}
 
 func (s *station) runAddTask(c *cli.Call, o *Options) (any, error) {
 	b, err := s.open(c, o.Ticket)

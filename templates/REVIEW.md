@@ -38,6 +38,10 @@ A note is `important` when a reader should act on it or know it before this chan
 
 Each seat keeps at most 5 nits a round (`review.nit_cap` in `.factory/config.json`); the review station keeps the first ones a seat lists and counts the rest, so a seat lists its nits most useful first. Nits never block, and neither the cap nor a note's weight changes any vote, threshold, veto or round. A person may rate a finding useful or not useful (`mach review rate`); the ratings are kept beside the round so the observe station can learn which findings are worth a reader's time.
 
+### Having notes fixed
+
+By default notes never hold a ticket. Set `review.fix_notes` in `.factory/config.json` to `"important"` and a round the panel approves with important notes goes back to the builder once, with those notes, before the ticket goes on; `"all"` sends nits too. A tier may set its own (`review.high.fix_notes`, `review.medium.fix_notes`, `review.low.fix_notes`). This happens once per ticket and uses none of its rounds. The builder answers each note, by changing the code or by giving its reason for leaving it in one or two sentences: a note can be wrong or a matter of taste. When every note is answered with a reason and no code changed, the approval stands; otherwise the fix is verified and reviewed again from what changed, and new notes there stay notes. A person deciding on the ticket may let it go on without the pass, or, with the setting off, have the notes fixed first when they approve. `mach doctor` says what this project's review does.
+
 ### Do not report
 
 - Anything in generated files (lock files, build output, generated clients, snapshots) unless the change edited them by hand.

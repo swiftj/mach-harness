@@ -178,6 +178,7 @@ func (s *Station) SendBack(ctx context.Context, t *work.Ticket, a SendBackArgs) 
 			c.PullRequestReview, c.Verification = nil, work.Cleared
 		}
 		c.Stage, c.Review = work.Built, "REJECTED"
+		c.FreshReviewLife() // a person's send-back starts a fresh life of review: one more notes pass may be made (0.54.0)
 		landings = len(c.LandedBefore)
 		return nil
 	})
